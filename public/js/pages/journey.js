@@ -5,7 +5,7 @@
 import {fmt, esc, css, showTip, hideTip} from '../kit.js';
 import {ms} from '../model.js';
 import {head} from './common.js';
-import {placeName} from './overview.js';
+import {placeName, learnPlaceNames} from './overview.js';
 import {buildJourney, positionAt, bodyName} from '../journey-model.js';
 
 let starmap = null;
@@ -70,6 +70,7 @@ export async function render(root, {state}) {
   view.live = !!meta.live;
   const data = await (await fetch(`/api/journey?session=${encodeURIComponent(key)}`)).json();
   if (state.page !== 'journey') return;
+  learnPlaceNames(data.readings);
   const j = buildJourney(data.readings, starmap, {nameOf: placeName, events: data.events, places: data.places, logPlaces: data.logPlaces});
 
   const minutes = j.start ? (ms(j.end) - ms(j.start)) / 60000 : 0;

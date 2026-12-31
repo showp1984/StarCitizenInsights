@@ -12,6 +12,7 @@
     "start": "node src/server.js --open",
     "serve": "node src/server.js",
     "scan": "node scripts/scan-cli.js",
+    "test": "node --test \"test/*.test.js\"",
     "build": "node scripts/build-exe.js",
     "icon": "node scripts/make-icon.js"
   },

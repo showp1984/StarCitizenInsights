@@ -2,7 +2,7 @@ import {lines, table, fmt, esc, series, critical, muted, legend} from '../kit.js
 import {median, ms} from '../model.js';
 import {readingHealth, healthLabel, healthClass, connectionLabel, summarizeServers, shardHealth, serverSegments, fillGaps} from '../servers-model.js';
 import {tile, card, head, draw, b} from './common.js';
-import {placeName} from './overview.js';
+import {placeName, learnPlaceNames} from './overview.js';
 
 const clock = (t) => new Date(`${t}Z`).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 const ago = (t, now) => {
@@ -15,6 +15,34 @@ async function setOverlay(patch) {
   await fetch('/api/overlay', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(patch)});
 }
 
+async function setTelemetry(patch) {
+  try {
+    return await (await fetch('/api/telemetry', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(patch)})).json();
+  } catch (e) {
+    return {error: "Can't reach the app server."};
+  }
+}
+
+// How telemetry is doing, with the setup form until a passphrase is saved or when the game turned it down.
+const TELEMETRY_TONE = {connected: 'reading', rejected: 'error', refused: 'paused', 'no-stats': 'paused', lost: 'paused'};
+function telemetryRow(t) {
+  const setup = !t.hasPassphrase || t.state === 'rejected';
+  const form = `<form id="tm-form" class="tm-form">
+      <label>Passphrase <input type="password" id="tm-pass" autocomplete="off" spellcheck="false" maxlength="128"></label>
+      <button type="submit" class="btn">Connect</button>
+      <span class="note error" id="tm-error" role="alert"></span>
+    </form>`;
+  const steps = `<p class="note">Star Citizen 5.0 can send exact server fps, ping, packet loss, VRAM and frame times to apps on this PC. In the game, open <b>Options &gt; Comms, FOIP, VR &amp; Head Tracking</b>, scroll to the end, set <b>Game Telemetry</b> and <b>Game Telemetry Debug Info</b> to Yes, then click <b>Game Telemetry Passphrase</b> to copy it. Leave Game Telemetry Actions off: this app only reads. The passphrase is stored encrypted on this PC.</p>`;
+  return `<div class="live-status ${TELEMETRY_TONE[t.state] || ''}" id="tm-row">
+      <span class="pulse"></span><span>Game telemetry: ${esc(t.message)}${t.state === 'connected' ? '. If the game crashes, its last minute is kept on the Stability tab' : ''}</span>
+      ${t.hasPassphrase ? `<span class="live-controls">
+        <label><input type="checkbox" id="tm-enabled"${t.enabled ? ' checked' : ''}> Use telemetry</label>
+        <button type="button" class="linkbtn" id="tm-forget">Remove passphrase</button>
+      </span>` : ''}
+      ${setup ? `<div class="tm-setup">${t.hasPassphrase ? '' : steps}${form}</div>` : ''}
+    </div>`;
+}
+
 export async function render(root, {state}) {
   let data;
   try {
@@ -24,7 +52,8 @@ export async function render(root, {state}) {
     return;
   }
   if (state.page !== 'live') return;
-  const {overlay, session, context, displayInfo, now} = data;
+  const {overlay, telemetry, session, context, displayInfo, now} = data;
+  learnPlaceNames(data.readings);
   const readings = fillGaps(data.readings);
   const playing = context && session;
   const join = session && session.joins.length ? session.joins[session.joins.length - 1] : null;
@@ -50,8 +79,10 @@ export async function render(root, {state}) {
   const active = accepted.filter((c) => !closed.has(c.name));
   const worldLoad = session ? session.loads.find((l) => l.dest !== 'Main menu') : null;
 
+  const timeline = mine.length ? mine : readings;
+
   let statusText = overlay.message;
-  if (overlay.state === 'reading' && latest) statusText = `Reading the overlay every ${overlay.settings.intervalSec} s · last reading ${ago(latest.t, now)}`;
+  if (overlay.state === 'reading' && latest) statusText = `${overlay.message} · every ${overlay.settings.intervalSec} s · last reading ${ago(latest.t, now)}`;
   const cfgHint = displayInfo && displayInfo.value === 0
     ? `<p class="note warn-note">Your USER.cfg turns the overlay off every time the game starts (<code>r_displayinfo = 0</code> in ${esc(displayInfo.file)}). Type <code>r_displayinfo 3</code> in the game console (~) each session, or change that line to <code>r_displayinfo = 3</code>.</p>`
     : '';
@@ -64,9 +95,11 @@ export async function render(root, {state}) {
   const players = cur ? [cur.playersServer != null ? `${b(fmt.int(cur.playersServer))} on this server` : '', cur.playersShard != null ? `${b(fmt.int(cur.playersShard))} on the shard` : ''].filter(Boolean).join(', ') : '';
   const frames = fpsRead ? `${b(fmt.dec(fpsRead.serverFps))} fps${fpsRead.serverFpsMin != null ? `, lowest ${b(fmt.dec(fpsRead.serverFpsMin))}` : ''}${fpsAge}. ` : '';
   const connection = cur && cur.pingMs != null ? `Connection: ${b(`${fmt.dec(cur.pingMs)} ms`)} ping${cur.lossPct != null ? `, ${b(fmt.pct(cur.lossPct))} packet loss` : ''}.` : '';
+  // Telemetry doesn't have the server's name or player counts.
+  const playersNote = cur && cur.telemetry ? 'players · only on the overlay' : 'players';
   const summary = cur
-    ? `${b(cur.server || 'Unknown server')}: ${frames}${players ? `Players: ${players}. ` : ''}${connection}`
-    : playing ? 'No overlay reading yet for this session.' : 'Star Citizen is not running. Start the game and this page fills in while you play.';
+    ? `${b(cur.server || (cur.telemetry ? 'Your game server' : 'Unknown server'))}: ${frames}${players ? `Players: ${players}. ` : ''}${connection}`
+    : playing ? 'No reading yet for this session.' : 'Star Citizen is not running. Start the game and this page fills in while you play.';
 
   root.innerHTML = `
     ${head('Live')}
@@ -77,31 +110,33 @@ export async function render(root, {state}) {
         <label>every <select id="ov-interval">${[10, 15, 30, 60].map((s) => `<option value="${s}"${s === overlay.settings.intervalSec ? ' selected' : ''}>${s} s</option>`).join('')}</select></label>
       </span>
     </div>
+    ${telemetryRow(telemetry)}
     ${cfgHint}
     <section class="health-block ${healthClass(health)}">
       <div class="health-score"><span class="health-num">${health ?? '—'}</span><span class="health-of">of 100</span></div>
       <div class="health-text">
-        <div class="health-label">${esc(healthLabel(health))}${cur ? ` · ${esc(cur.server || '')}` : ''}</div>
+        <div class="health-label">${esc(healthLabel(health))}${cur && cur.server ? ` · ${esc(cur.server)}` : ''}</div>
         <p class="lede">${summary}</p>
         <p class="note">${shard ? `${onShardNow ? 'Shard' : 'Last shard'} <b>${esc(shard)}</b>` : 'Not on a shard'}${join ? ` (${esc(join.region)})` : ''}${session && session.lastLocation ? ` · last at ${esc(placeName(session.lastLocation.name))}` : ''}${cur && cur.planet ? ` · ${esc(placeName(cur.planet))}` : ''}. Health is 60% server fps and 40% its lowest fps, out of 30, minus 2 per hitch, taken as the middle value of your readings over the past five minutes.</p>
       </div>
     </section>
     <div class="tiles">
-      ${tile('Server fps', fpsRead ? fmt.dec(fpsRead.serverFps) : '—', fpsRead && fpsRead.serverFpsMin != null ? `low ${fmt.dec(fpsRead.serverFpsMin)}${fpsRead.serverFpsMax != null ? ` · high ${fmt.dec(fpsRead.serverFpsMax)}` : ''}${fpsAge}` : 'from the overlay')}
+      ${tile('Server fps', fpsRead ? fmt.dec(fpsRead.serverFps) : '—', fpsRead && fpsRead.serverFpsMin != null ? `low ${fmt.dec(fpsRead.serverFpsMin)}${fpsRead.serverFpsMax != null ? ` · high ${fmt.dec(fpsRead.serverFpsMax)}` : ''}${fpsAge}` : 'from telemetry or the overlay')}
       ${tile('Hitches', recent.length ? fmt.int(hitches) : '—', 'last 5 minutes')}
       ${tile('Server restarts', fmt.int(restarts), 'while you were on it')}
-      ${tile('This server', cur ? fmt.int(cur.playersServer) : '—', cur && cur.server ? `players on ${cur.server}` : 'players')}
-      ${tile('Whole shard', cur ? fmt.int(cur.playersShard) : '—', 'players')}
+      ${tile('This server', cur ? fmt.int(cur.playersServer) : '—', cur && cur.server ? `players on ${cur.server}` : playersNote)}
+      ${tile('Whole shard', cur ? fmt.int(cur.playersShard) : '—', cur && cur.playersShard != null ? 'players' : playersNote)}
       ${tile('Ping', cur && cur.pingMs != null ? `${fmt.dec(cur.pingMs)} ms` : '—', conn || '')}
       ${tile('Packet loss', cur && cur.lossPct != null ? fmt.pct(cur.lossPct) : '—', '')}
-      ${tile('Your frame rate', cur && cur.clientFps != null ? `${fmt.dec(cur.clientFps, 0)} fps` : '—', '')}
+      ${tile('Your frame rate', cur && cur.clientFps != null ? `${fmt.dec(cur.clientFps, 0)} fps` : '—', cur && cur.mainMs != null && cur.gpuMs != null ? `CPU ${fmt.dec(cur.mainMs)} ms · GPU ${fmt.dec(cur.gpuMs)} ms` : '')}
     </div>
     <div class="grid">
       ${card('lv-fps', 'Server fps', 'This session. The dashed line is the lowest fps in each reading.', {wide: true})}
       ${card('lv-players', 'Players', 'On your server and on the whole shard.', {})}
       ${card('lv-net', 'Ping', 'Your connection to the server.', {})}
       ${card('lv-memory', 'Memory', 'The game in RAM and reserved, and video memory (VRAM) in use on your graphics card.', {legend: legend([[series(3), 'In RAM', true], [series(2), 'Reserved', true], [series(0), 'VRAM', true]])})}
-      ${card('lv-servers', `Servers you've seen on this shard${sh ? ` · shard health ${sh.health} (${healthLabel(sh.health)})` : ''}`, sh ? `From the ${sh.servers} server${sh.servers === 1 ? '' : 's'} you've been on in the last 2 hours, weighted by players on each. Servers you haven't visited can't be seen from your PC.` : 'Servers appear here as you move between them.', {wide: true, body: '<div id="lv-servers"></div>'})}
+      ${timeline.some((r) => r.frameMs != null) ? card('lv-frame', 'Frame time', 'How long each of your frames takes, and how much of it the game\'s main thread (CPU) and the graphics card (GPU) need. Whichever is closer to the whole frame is holding your fps back.', {legend: legend([[series(0), 'Whole frame', true], [series(2), 'CPU', true], [series(3), 'GPU', true]])}) : ''}
+      ${card('lv-servers', `Servers you've seen on this shard${sh ? ` · shard health ${sh.health} (${healthLabel(sh.health)})` : ''}`, sh ? `From the ${sh.servers} server${sh.servers === 1 ? '' : 's'} you've been on in the last 2 hours, weighted by players on each. Servers you haven't visited can't be seen from your PC.` : cur && cur.telemetry && !cur.server ? 'Server names are only on the overlay: type r_displayinfo 3 in the game console (~) to list servers here.' : 'Servers appear here as you move between them.', {wide: true, body: '<div id="lv-servers"></div>'})}
       ${card('lv-hops', 'Where each server was used', 'Every stretch on one game server this session, with where you were.', {body: '<div id="lv-hops"></div>'})}
       <article class="card" id="card-lv-session"><h2>Session so far</h2>
         <div class="kv-list">
@@ -119,10 +154,24 @@ export async function render(root, {state}) {
       </article>
     </div>`;
 
+  const redraw = () => render(root, {state});
+  const on = (sel, type, fn) => { const el = root.querySelector(sel); if (el) el.addEventListener(type, fn); };
+  on('#tm-form', 'submit', async (e) => {
+    e.preventDefault();
+    const input = root.querySelector('#tm-pass');
+    const r = await setTelemetry({passphrase: input.value});
+    if (r.error) {
+      root.querySelector('#tm-error').textContent = r.error;
+      return;
+    }
+    input.value = '';
+    await redraw();
+  });
+  on('#tm-enabled', 'change', async (e) => { await setTelemetry({enabled: e.target.checked}); await redraw(); });
+  on('#tm-forget', 'click', async () => { await setTelemetry({forget: true}); await redraw(); });
   root.querySelector('#ov-enabled').addEventListener('change', async (e) => { await setOverlay({enabled: e.target.checked}); });
   root.querySelector('#ov-interval').addEventListener('change', async (e) => { await setOverlay({intervalSec: Number(e.target.value)}); });
 
-  const timeline = mine.length ? mine : readings;
   const cats = timeline.map((r) => r.t);
   const byT = new Map(timeline.map((r) => [r.t, r]));
   draw(root, 'lv-fps', 230, (ctx) => {
@@ -130,9 +179,9 @@ export async function render(root, {state}) {
     lines(ctx, {cats, xLabel: clock, yFmt: (v) => `${Math.round(v)}`, yMin: 0, yMax: 30, tipHead: clock,
       series: [{name: 'Server fps', color: series(0), get: (t) => byT.get(t).serverFps}, {name: 'Lowest', color: critical(), dash: true, get: (t) => byT.get(t).serverFpsMin}],
       tipExtra: (t) => [[null, 'Server', byT.get(t).server || '?'], [null, 'Health', String(readingHealth(byT.get(t)) ?? '—')]]});
-  }, 'Server fps shows up after two overlay readings.');
+  }, 'Server fps shows up after two readings.');
   draw(root, 'lv-players', 210, (ctx) => {
-    if (cats.length < 2) return false;
+    if (cats.length < 2 || !timeline.some((r) => r.playersShard != null || r.playersServer != null)) return false;
     lines(ctx, {cats, xLabel: clock, yFmt: fmt.int, yMin: 0, tipHead: clock,
       series: [{name: 'Shard', color: series(1), get: (t) => byT.get(t).playersShard}, {name: 'Your server', color: series(0), get: (t) => byT.get(t).playersServer}]});
   }, 'Player counts show up after two overlay readings.');
@@ -141,14 +190,20 @@ export async function render(root, {state}) {
     lines(ctx, {cats, xLabel: clock, yFmt: (v) => `${Math.round(v)} ms`, yMin: 0, tipHead: clock,
       series: [{name: 'Ping', color: series(2), get: (t) => byT.get(t).pingMs}],
       tipExtra: (t) => [[null, 'Packet loss', byT.get(t).lossPct != null ? fmt.pct(byT.get(t).lossPct) : '—']]});
-  }, 'Ping shows up after two overlay readings.');
+  }, 'Ping shows up after two readings.');
   const gb = (v) => (v == null ? null : v / 1024);
   draw(root, 'lv-memory', 210, (ctx) => {
     if (cats.length < 2 || !timeline.some((r) => r.vramMB != null || r.wsMB != null)) return false;
     lines(ctx, {cats, xLabel: clock, yFmt: (v) => `${fmt.dec(v, v > 0 && v < 10 ? 1 : 0)} GB`, yMin: 0, tipHead: clock,
       series: [{name: 'In RAM', color: series(3), get: (t) => gb(byT.get(t).wsMB)}, {name: 'Reserved', color: series(2), get: (t) => gb(byT.get(t).commitMB)}, {name: 'VRAM', color: series(0), get: (t) => gb(byT.get(t).vramMB)}],
       tipExtra: (t) => (byT.get(t).vramTotalMB ? [[null, 'VRAM on the card', `${fmt.dec(byT.get(t).vramTotalMB / 1024, 0)} GB`]] : [])});
-  }, 'Memory shows up after two overlay readings.');
+  }, 'Memory shows up after two readings.');
+
+  draw(root, 'lv-frame', 210, (ctx) => {
+    if (cats.length < 2) return false;
+    lines(ctx, {cats, xLabel: clock, yFmt: (v) => `${fmt.dec(v, v > 0 && v < 10 ? 1 : 0)} ms`, yMin: 0, tipHead: clock,
+      series: [{name: 'Whole frame', color: series(0), get: (t) => byT.get(t).frameMs}, {name: 'CPU', color: series(2), get: (t) => byT.get(t).mainMs}, {name: 'GPU', color: series(3), get: (t) => byT.get(t).gpuMs}]});
+  }, 'Frame times show up after two telemetry readings.');
 
   table(root.querySelector('#lv-servers'), {
     rows: servers, sortKey: 'last',

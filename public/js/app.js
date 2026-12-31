@@ -66,6 +66,9 @@ function render() {
 // picked, as soon as one is being played).
 setInterval(async () => {
   if (!state.data || document.hidden) return;
+  // Don't redraw the Live tab away from under a passphrase being typed.
+  const typing = $('#tm-pass');
+  if (typing && (typing.value || document.activeElement === typing)) return;
   if (state.page === 'live' || (state.page === 'journey' && (journey.following() || (await journey.liveWaiting(state))))) {
     render.keepScroll = true;
     render();

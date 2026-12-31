@@ -456,9 +456,9 @@ function fillFrom(out, other) {
 // faint strokes, so it errs differently), then one with only colored text kept (see reader.ps1). On 200 saved
 // captures where a read had missed something, checked by eye, this read 745 of 977 server values right where the
 // order without the exact-color look read 691. `again(threshold)` OCRs the capture once more and resolves to its
-// lines, or null.
-async function parseCapture(lines, again) {
-  const missing = (p) => WANTED.filter((k) => p[k] == null);
+// lines, or null. `have` lists fields already known from telemetry: they don't call for another look.
+async function parseCapture(lines, again, have = []) {
+  const missing = (p) => WANTED.filter((k) => p[k] == null && !have.includes(k));
   const out = parseOverlay(lines);
   out.passes = 1;
   if (!missing(out).length || !OVERLAY_MARKS.test(rows(lines).join('\n'))) return out;

@@ -2,7 +2,7 @@ import {columns, hbars, table, fmt, esc, series, ROW_H} from '../kit.js';
 import {median, groupBy, sum} from '../model.js';
 import {readingHealth, healthLabel, healthClass, summarizeServers, shardStays, fillGaps} from '../servers-model.js';
 import {toLocal} from '../model.js';
-import {placeName} from './overview.js';
+import {placeName, learnPlaceNames} from './overview.js';
 import {tile, card, head, draw, b} from './common.js';
 
 const dot = (h) => `<span class="hdot ${healthClass(h)}"></span>`;
@@ -15,6 +15,7 @@ export async function render(root, {sessions, state}) {
   } catch (e) {
     // the page still shows what the logs know
   }
+  learnPlaceNames(readings);
   if (state.page !== 'servers') return;
   const keys = new Set(sessions.map((s) => s.id || s.start));
   const envOk = (r) => (state.env === 'ALL' ? true : state.env === 'LIVE' ? r.env === 'LIVE' : r.env && r.env !== 'LIVE');

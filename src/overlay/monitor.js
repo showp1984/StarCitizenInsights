@@ -1,12 +1,14 @@
 'use strict';
-// Reads the r_displayinfo overlay on a schedule while Star Citizen runs, and keeps the readings.
-// The reader process (Windows PowerShell + Windows OCR) only exists while the game is running.
+// Takes a reading on a schedule while Star Citizen runs, and keeps the readings. Server fps, ping, packet loss, VRAM
+// and frame rates come from the game's telemetry when it's set up (telemetry/client.js), else from the r_displayinfo
+// overlay. The game server's name, player counts, RAM and your position are only on the overlay.
+// The overlay's reader process (Windows PowerShell + Windows OCR) only exists while the game is running.
 
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const {spawn, execFile} = require('child_process');
-const {parseCapture} = require('./parse');
+const {parseCapture, systemOfPlace} = require('./parse');
 
 // Region read from the game window's top-right corner, in pixels. The overlay block is about 650 x 300.
 const REGION = {width: 720, height: 320, scale: 3, threshold: 0};
@@ -76,12 +78,13 @@ function gameRunning() {
 }
 
 class OverlayMonitor {
-  constructor({dataDir, readerScript, getContext, getSettings}) {
+  constructor({dataDir, readerScript, getContext, getSettings, telemetry = null}) {
     this.dir = path.join(dataDir, 'overlay');
     fs.mkdirSync(this.dir, {recursive: true});
     this.readerScript = readerScript;
     this.getContext = getContext;
     this.getSettings = getSettings;
+    this.telemetry = telemetry;
     this.status = {state: 'starting', message: 'Starting', at: null};
     this.readings = this.load();
     this.proc = null;
@@ -219,65 +222,101 @@ class OverlayMonitor {
     fs.appendFileSync(index, `${JSON.stringify({t: reading.t, missing, image, lines})}\n`);
   }
 
+  // One look at the overlay: {parsed, lines, cpuMs} when it could be read, else {state, message} saying why not.
+  // `have` lists the fields telemetry already delivers, which aren't worth another look at the capture.
+  async readOverlay(have) {
+    if (!this.proc) this.startReader();
+    const res = await this.ask(`read ${REGION.width} ${REGION.height} ${REGION.scale} ${REGION.threshold}`);
+    if (res.error) return {state: 'error', message: `Overlay reading failed: ${res.error}`};
+    if (!res.game) return {state: 'no-game', message: 'Star Citizen is not running'};
+    if (res.minimized) return {state: 'paused', message: 'Star Citizen is minimized'};
+    // Behind another window the corner shows that window instead of the game.
+    if (!res.foreground) return {state: 'paused', message: 'Paused while Star Citizen is in the background'};
+    let extraCpu = 0;
+    const again = async (threshold) => {
+      const more = await this.ask(`again ${REGION.scale} ${threshold}`);
+      extraCpu += more.cpuMs || 0;
+      return more.error ? null : more.lines || [];
+    };
+    const lines = res.lines || [];
+    const parsed = await parseCapture(lines, again, have);
+    if (!parsed.ok) {
+      if (this.getSettings().debug && lines.length) await this.keepForDiagnosis({t: new Date().toISOString().slice(0, 19)}, lines, KEY_FIELDS);
+      return {state: 'no-overlay', message: 'The overlay is not on screen. In the game console (~) type r_displayinfo 3'};
+    }
+    return {parsed, lines, cpuMs: res.cpuMs + extraCpu};
+  }
+
+  // Puts a reading together from the overlay (`parsed`), telemetry (`live`), or both, and saves it.
+  record(t, parsed, live, cpuMs) {
+    const ctx = this.getContext() || {};
+    const reading = {
+      t,
+      ...parsed,
+      shard: ctx.shard || (parsed && parsed.shard) || null,
+      overlayShard: (parsed && parsed.shard) || null,
+      session: ctx.session || null,
+      env: ctx.env || null,
+    };
+    if (cpuMs != null) reading.cpuMs = cpuMs;
+    delete reading.ok;
+    // These checks catch misread digits; telemetry's exact numbers go in after them.
+    fixWithPrevious(reading, this.readings);
+    const place = live && live.location;
+    if (live) {
+      const {location, systemPlace, ...exact} = live;
+      // The fps range belongs to the fps it came with.
+      if (exact.serverFps != null) for (const k of ['serverFpsMin', 'serverFpsMax']) delete reading[k];
+      Object.assign(reading, exact, {telemetry: true});
+      if (!reading.system) reading.system = systemOfPlace(systemPlace) || undefined;
+    }
+    const before = this.lastServer;
+    if (reading.server) {
+      if (before && before.server !== reading.server && toMs(t) - toMs(before.t) <= 5 * 60000) this.movedAt = t;
+      this.lastServer = {t, server: reading.server};
+    }
+    // `place` is what the overlay's location line said this time; `location` may come from telemetry, from earlier
+    // or from Game.log.
+    const seen = parsed && parsed.location;
+    if (seen) reading.place = seen;
+    reading.location = place || bestLocation(t, parsed || {}, this.lastOverlayLocation, ctx, this.movedAt);
+    if (place || seen) this.lastOverlayLocation = {t, name: place || seen};
+    reading.system = this.systemOf(reading, ctx);
+    this.save(reading);
+    return reading;
+  }
+
   async tick() {
     if (this.busy) return;
     this.busy = true;
     try {
       const {enabled} = this.getSettings();
-      if (!enabled) {
-        this.stopReader();
-        return this.setStatus('off', 'Overlay reading is switched off');
-      }
+      const tel = this.telemetry && this.telemetry.usable ? this.telemetry : null;
+      if (!enabled) this.stopReader();
+      if (!enabled && !tel) return this.setStatus('off', 'Overlay reading is switched off');
       if (!(await gameRunning())) {
         if (this.proc && Date.now() - this.lastGameSeen > IDLE_STOP_MS) this.stopReader();
+        if (tel) tel.close();
         return this.setStatus('no-game', 'Star Citizen is not running');
       }
       this.lastGameSeen = Date.now();
-      if (!this.proc) this.startReader();
-      const res = await this.ask(`read ${REGION.width} ${REGION.height} ${REGION.scale} ${REGION.threshold}`);
-      if (res.error) return this.setStatus('error', `Overlay reading failed: ${res.error}`);
-      if (!res.game) return this.setStatus('no-game', 'Star Citizen is not running');
-      if (res.minimized) return this.setStatus('paused', 'Star Citizen is minimized');
-      // Behind another window the corner shows that window instead of the game.
-      if (!res.foreground) return this.setStatus('paused', 'Paused while Star Citizen is in the background');
-      let extraCpu = 0;
-      const again = async (threshold) => {
-        const more = await this.ask(`again ${REGION.scale} ${threshold}`);
-        extraCpu += more.cpuMs || 0;
-        return more.error ? null : more.lines || [];
-      };
-      const parsed = await parseCapture(res.lines || [], again);
-      const t = new Date().toISOString().slice(0, 19);
-      if (!parsed.ok) {
-        if (this.getSettings().debug && (res.lines || []).length) await this.keepForDiagnosis({t}, res.lines, KEY_FIELDS);
-        return this.setStatus('no-overlay', 'The overlay is not on screen. In the game console (~) type r_displayinfo 3');
+      if (tel) await tel.ensure();
+      const early = tel && tel.reading();
+      const have = early ? KEY_FIELDS.concat('clientFps').filter((k) => early[k] != null) : [];
+      const look = enabled ? await this.readOverlay(have) : {state: 'off', message: 'Overlay reading is switched off'};
+      if (look.state === 'no-game') return this.setStatus(look.state, look.message);
+      // Reading the overlay takes a moment; take telemetry's numbers from the same time if a newer frame came in.
+      const live = (tel && tel.reading()) || early;
+      if (!look.parsed && !live) {
+        // Not 'off': in the menu or on a loading screen telemetry has nothing yet, but the app should stay for it.
+        if (!enabled) return this.setStatus('paused', 'Waiting for server figures from telemetry. Overlay reading is switched off');
+        return this.setStatus(look.state, look.message);
       }
-      const ctx = this.getContext() || {};
-      const reading = {
-        t,
-        ...parsed,
-        shard: ctx.shard || parsed.shard || null,
-        overlayShard: parsed.shard || null,
-        session: ctx.session || null,
-        env: ctx.env || null,
-        cpuMs: res.cpuMs + extraCpu,
-      };
-      delete reading.ok;
-      fixWithPrevious(reading, this.readings);
-      const before = this.lastServer;
-      if (reading.server) {
-        if (before && before.server !== reading.server && toMs(t) - toMs(before.t) <= 5 * 60000) this.movedAt = t;
-        this.lastServer = {t, server: reading.server};
-      }
-      // `place` is what the location line said this time; `location` may come from earlier or from Game.log.
-      if (parsed.location) reading.place = parsed.location;
-      reading.location = bestLocation(t, parsed, this.lastOverlayLocation, ctx, this.movedAt);
-      if (parsed.location) this.lastOverlayLocation = {t, name: parsed.location};
-      reading.system = this.systemOf(reading, ctx);
-      this.save(reading);
+      const reading = this.record(new Date().toISOString().slice(0, 19), look.parsed, live, look.cpuMs);
       const missing = KEY_FIELDS.filter((k) => reading[k] == null);
-      if (missing.length && this.getSettings().debug) await this.keepForDiagnosis(reading, res.lines, missing);
-      return this.setStatus('reading', 'Reading the overlay');
+      if (look.parsed && missing.length && this.getSettings().debug) await this.keepForDiagnosis(reading, look.lines, missing);
+      if (!look.parsed) return this.setStatus('reading', `Reading the game's telemetry. ${look.message}`);
+      return this.setStatus('reading', live ? "Reading the game's telemetry and the overlay" : 'Reading the overlay');
     } finally {
       this.busy = false;
     }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Game telemetry** (Star Citizen 5.0 and later): the Live tab can take server fps, hitches, ping, packet loss, your frame rate and VRAM straight from the game instead of reading them off the screen. Exact numbers, also while the game is in the background. Set it up on the Live tab with the passphrase from the game's options. The app only reads; it can't trigger game actions.
+- The overlay still supplies the game server's name, player counts, RAM and your position, and everything else when telemetry is off. With telemetry on, the overlay needs fewer extra looks.
+- New Frame time chart: how long each frame takes, and how much of that the CPU and the GPU need.
+- Places the app had no name for show the game's own name once telemetry has seen them.
+
 ## 0.3.3
 
 - Overlay reading: when a capture is still missing something after the second look, a third keeps only pixels of exactly the overlay's colors. The overlay is drawn untinted; the ship banner, mission pop-ups, other players' name tags and a bright sky are tinted and drop out.

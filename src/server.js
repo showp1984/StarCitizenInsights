@@ -15,6 +15,8 @@ const {scan} = require('./scan');
 const {findInstallRoot, normalizeRoot} = require('./locate');
 const {LiveSession, displayInfoSetting} = require('./live');
 const {OverlayMonitor, REGION} = require('./overlay/monitor');
+const {TelemetryClient, validPassphrase} = require('./telemetry/client');
+const {protect, unprotect} = require('./telemetry/secret');
 
 const {version: VERSION} = require('../package.json');
 const IS_EXE = sea.isSea();
@@ -85,12 +87,26 @@ function readerScriptPath() {
   return target;
 }
 
+// ---------- the game's telemetry
+// config.json holds the passphrase encrypted for this Windows account; it's never sent to the page. A changed port
+// (grpc.client.server.port in USER.cfg) goes in as "telemetry": {"port": …}.
+const telemetrySettings = () => ({enabled: true, port: 2942, secret: null, ...(loadConfig().telemetry || {})});
+const telemetry = new TelemetryClient({port: Number(telemetrySettings().port) || 2942});
+let passphrase = null;
+async function loadPassphrase() {
+  const {enabled, secret} = telemetrySettings();
+  if (secret) passphrase = await unprotect(secret).catch((err) => { console.error(err.message); return null; });
+  telemetry.configure({enabled, passphrase});
+}
+const telemetryPayload = () => ({...telemetry.status, enabled: telemetrySettings().enabled, hasPassphrase: !!passphrase});
+
 const live = new LiveSession(() => root);
 const monitor = new OverlayMonitor({
   dataDir: DATA_DIR,
   readerScript: readerScriptPath(),
   getContext: () => live.context(),
   getSettings: overlaySettings,
+  telemetry,
 });
 
 // Sessions with overlay positions, newest first, for the Journey tab's picker.
@@ -137,6 +153,7 @@ function livePayload() {
   return {
     now: new Date().toISOString().slice(0, 19),
     overlay: {...monitor.status, settings: overlaySettings(), region: REGION},
+    telemetry: telemetryPayload(),
     session,
     context: ctx,
     displayInfo: displayInfoSetting(root, session && session.channel),
@@ -316,6 +333,29 @@ const server = http.createServer(async (req, res) => {
     saveConfig({overlay: next});
     return sendJson(res, req, {settings: next});
   }
+  if (p === '/api/telemetry' && req.method === 'POST') {
+    const body = await readBody(req);
+    const {enabled, port: servicePort, secret} = telemetrySettings();
+    const next = {enabled: typeof body.enabled === 'boolean' ? body.enabled : enabled, port: servicePort, secret};
+    if (body.forget) {
+      passphrase = null;
+      next.secret = null;
+    } else if (body.passphrase !== undefined) {
+      const typed = String(body.passphrase).trim();
+      if (!validPassphrase(typed)) return sendJson(res, req, {error: "That doesn't look like a telemetry passphrase. Copy it from the game's options."}, 400);
+      try {
+        next.secret = await protect(typed);
+      } catch (err) {
+        return sendJson(res, req, {error: err.message}, 500);
+      }
+      passphrase = typed;
+    }
+    saveConfig({telemetry: next});
+    telemetry.configure({enabled: next.enabled, passphrase});
+    // Try it right away while the game runs, so the page can say whether it was accepted.
+    if (telemetry.usable && !['no-game', 'starting'].includes(monitor.status.state)) await telemetry.ensure();
+    return sendJson(res, req, telemetryPayload());
+  }
   if (p === '/api/rescan' && req.method === 'POST') {
     runScan();
     return sendJson(res, req, {...state, scanning: true});
@@ -374,7 +414,7 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`Data folder: ${DATA_DIR}`);
   runScan();
   live.start();
-  monitor.start();
+  loadPassphrase().finally(() => monitor.start());
   if (openOnStart) openWindow();
   if (exitWhenIdle) {
     // The page pings every 20 s; quit a while after the last window closes, but keep reading while the game runs.

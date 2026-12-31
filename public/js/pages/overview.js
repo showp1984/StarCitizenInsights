@@ -23,9 +23,13 @@ const body = (system, n, moon) => {
 // Besides Game.log's names (some, like Stanton2b_ArcCorpMining_Area141, start with the planet or moon), the
 // overlay reports Pyro3_L1 (in space near a Lagrange point), PyroSolarSystem, and the nearest body as Pyro5 or
 // Stanton2c.
+// Telemetry readings carry the name the game shows for a place (`locationName`).
+const gameNames = new Map();
+export const learnPlaceNames = (readings) => readings.forEach((r) => { if (r.locationName) gameNames.set(r.location, r.locationName); });
 export const placeName = (k) => {
   let m;
   if (PLACES[k]) return PLACES[k];
+  if (gameNames.has(k)) return gameNames.get(k);
   if ((m = /^(Stanton|Pyro|Nyx|Castra)(\d)([a-z]?)$/i.exec(k))) return `Near ${body(m[1], m[2], m[3])}`;
   if ((m = /^RR_P(\d)_L(\d)$/.exec(k))) return `Station at Pyro ${ROMAN[m[1]]} L${m[2]}`;
   if ((m = /^([A-Za-z]+)(\d)_L(\d)$/.exec(k))) return `Space near ${m[1]} ${ROMAN[m[2]]} L${m[3]}`;

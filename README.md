@@ -36,7 +36,35 @@ The **LIVE / PTU / All builds** switch and the period picker filter every page.
 
 ## Live server status
 
-Server fps, player counts, ping, packet loss and which game server you're on aren't in any log file; the game only shows them on its info overlay. To get them:
+Server fps, player counts, ping, packet loss and which game server you're on aren't in any log file. The app gets them from two places, and works with either one or both:
+
+| | Game telemetry (5.0 and later) | Info overlay |
+|---|---|---|
+| Server fps, hitches, ping, packet loss, your fps, VRAM | exact | read from the screen |
+| CPU and GPU time per frame | yes | no |
+| Name of your game server, player counts, RAM, your position (Journey) | no | yes |
+| While the game is in the background | yes | no |
+
+When both are on, telemetry's numbers are used and the overlay fills in the rest.
+
+### Game telemetry
+
+Star Citizen 5.0 can send live figures to apps on the same PC. It's off until you switch it on:
+
+1. In the game, open **Options > Comms, FOIP, VR & Head Tracking** and scroll to the end.
+2. Set **Game Telemetry** and **Game Telemetry Debug Info** to **Yes**. Leave **Game Telemetry Actions** off; the app doesn't need it.
+3. Click **Game Telemetry Passphrase** to copy it, and paste it on the app's Live tab.
+
+- **It only reads.** The app opens the telemetry stream and makes no other call. It has no code to trigger game actions.
+- **What it uses:** server fps and hitches, ping, packet loss, bandwidth, your frame rate and frame times, VRAM, the shard, and the name of the place you're at. The stream also carries your handle, aUEC balance, vitals, contract, ship and weapons; the app skips those without decoding them.
+- **Where it goes:** nowhere. The connection is to `127.0.0.1` only, and readings are stored on your PC with the overlay's.
+- **The passphrase** is saved encrypted for your Windows account in `config.json` and never shown again. **Remove passphrase** on the Live tab deletes it. If you make a new one in the game, the app asks for it.
+- If you changed the game's telemetry port, add `"telemetry": {"port": 2942}` with your port to `config.json`.
+
+The telemetry service is made by Cloud Imperium Games and can change with any patch. This app is independent and neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Questions, problems and privacy requests: [GitHub issues](https://github.com/showp1984/StarCitizenInsights/issues).
+
+### Info overlay
+
 
 1. In the game console (`~`), type `r_displayinfo 3`. If your `USER.cfg` contains `r_displayinfo = 0`, the overlay starts hidden every time; change it to `3` or type the command each session. The Live tab tells you when this is the case.
 2. Play in borderless or windowed mode.
@@ -87,6 +115,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 npm install
 npm start          # run from source and open the window (data in ./data)
 npm run scan       # parse all logs from the command line and print totals
+npm test           # telemetry tests, against a stand-in for the game
 npm run build      # build dist/StarCitizenInsights.exe
 ```
 
@@ -103,6 +132,7 @@ On your own PC you can also start from source with `Star Citizen Insights.vbs` (
 - `src/locate.js`: finds the install folder (launcher log, common folders on every drive).
 - `src/server.js`: local web server, folder picker and the app window launcher.
 - `public/`: the app UI (vanilla JS modules plus d3).
+- `src/telemetry/`: `client.js` listens to the game's telemetry service, `frame.js` decodes the fields the app uses, `secret.js` encrypts the passphrase.
 - `src/live.js`: follows the Game.log of the session being played.
 - `src/overlay/`: `reader.ps1` captures the overlay corner and runs Windows OCR, `parse.js` turns its text into numbers, `monitor.js` reads on a schedule and stores readings.
 - `public/js/journey-model.js` turns positions into a cleaned track, stops and trips; `public/js/pages/journey.js` draws the map. `public/data/starmap.json` is the map's data, built by `scripts/make-starmap.js` from starnav's `objContainers.json` and `pois.json`.
