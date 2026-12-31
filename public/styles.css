@@ -193,6 +193,10 @@ tr.clickable:hover td { background: var(--panel-2); }
 .live-status.paused .pulse, .live-status.no-overlay .pulse { background: var(--warn); }
 .live-status.error .pulse { background: var(--critical); }
 .live-controls { margin-left: auto; display: flex; gap: 14px; align-items: center; color: var(--muted); }
+.rec-body { display: grid; gap: 12px; }
+.rec-chart { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.rec-signs { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.rec-signs span { display: inline-block; min-width: 17ch; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tm-setup { flex-basis: 100%; display: grid; gap: 8px; }
 .tm-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .tm-form input { margin-left: 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; width: 24ch; }

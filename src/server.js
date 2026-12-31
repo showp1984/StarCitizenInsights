@@ -17,6 +17,7 @@ const {LiveSession, displayInfoSetting} = require('./live');
 const {OverlayMonitor, REGION} = require('./overlay/monitor');
 const {TelemetryClient, validPassphrase} = require('./telemetry/client');
 const {protect, unprotect} = require('./telemetry/secret');
+const {CrashRecorder} = require('./telemetry/recorder');
 
 const {version: VERSION} = require('../package.json');
 const IS_EXE = sea.isSea();
@@ -107,6 +108,14 @@ const monitor = new OverlayMonitor({
   getContext: () => live.context(),
   getSettings: overlaySettings,
   telemetry,
+});
+
+const recorder = new CrashRecorder({
+  dataDir: DATA_DIR,
+  telemetry,
+  getContext: () => live.context(),
+  refreshLog: () => live.refresh(),
+  endedWell: (key) => [live.session, ...sessions].some((s) => s && (s.id || s.start) === key && s.exit === 'clean'),
 });
 
 // Sessions with overlay positions, newest first, for the Journey tab's picker.
@@ -209,6 +218,7 @@ async function runScan() {
       onProgress: (done, total) => Object.assign(state, {done, total}),
     });
     sessions = r.sessions;
+    recorder.prune();
     Object.assign(state, {files: r.files, parsedNow: r.parsedNow, error: r.errors.length ? `${r.errors.length} logs could not be read` : null});
   } catch (err) {
     state.error = String(err && err.message || err);
@@ -318,6 +328,11 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/api/live') return sendJson(res, req, livePayload());
   if (p === '/api/readings') return sendJson(res, req, {readings: monitor.readings.map(({pos, pos2, posCheck, local, ship, ...r}) => r)});
+  if (p === '/api/recordings') return sendJson(res, req, {recordings: recorder.list(), telemetry: telemetry.usable});
+  if (p === '/api/recording') {
+    const rec = recorder.get(u.searchParams.get('session'));
+    return rec ? sendJson(res, req, rec) : sendJson(res, req, {error: 'No recording of that session'}, 404);
+  }
   if (p === '/api/journeys') return sendJson(res, req, {journeys: journeyList()});
   if (p === '/api/journey') {
     const key = u.searchParams.get('session');
@@ -414,7 +429,10 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`Data folder: ${DATA_DIR}`);
   runScan();
   live.start();
-  loadPassphrase().finally(() => monitor.start());
+  loadPassphrase().finally(() => {
+    monitor.start();
+    recorder.start();
+  });
   if (openOnStart) openWindow();
   if (exitWhenIdle) {
     // The page pings every 20 s; quit a while after the last window closes, but keep reading while the game runs.

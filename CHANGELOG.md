@@ -4,6 +4,7 @@
 
 - **Game telemetry** (Star Citizen 5.0 and later): the Live tab can take server fps, hitches, ping, packet loss, your frame rate and VRAM straight from the game instead of reading them off the screen. Exact numbers, also while the game is in the background. Set it up on the Live tab with the passphrase from the game's options. The app only reads; it can't trigger game actions.
 - The overlay still supplies the game server's name, player counts, RAM and your position, and everything else when telemetry is off. With telemetry on, the overlay needs fewer extra looks.
+- **Crash recorder:** with telemetry on, the app keeps the last minute before a crash or freeze. The Stability tab shows VRAM, frame times, server fps and ping second by second, and lists what changed first. Recordings of sessions that end normally are deleted.
 - New Frame time chart: how long each frame takes, and how much of that the CPU and the GPU need.
 - Places the app had no name for show the game's own name once telemetry has seen them.
 

@@ -23,7 +23,7 @@ Needs Windows 10 or 11 with Microsoft Edge (installed by default). Without Edge 
 - **Live**: the session you're playing, refreshed every 15 seconds: server health, server fps, players on the shard and on your game server, ping, packet loss, hitches, server restarts, the game servers on your shard with a shard health score, which server you were on where, and this session's contracts and events.
 - **Journey**: where you were during a session, on a 3D map of the star system, with the stops you made and the trips between them (quantum travel, jumps, flights) in a timeline beside it. Planets and moons open as a globe with the named places on them. A time slider shows where you were at any moment. As on the game's star map: left-drag to turn and tilt, right-drag to move, the wheel to zoom.
 - **Overview**: hours per month with hardware changes marked, a calendar of every day you played, when you play, which systems you load into, where you spend time.
-- **Stability**: crash or freeze rate by patch, graphics driver, renderer, GPU and CPU; crash types from the game's crash reports; how far into a session crashes happen; a list of every crash.
+- **Stability**: crash or freeze rate by patch, graphics driver, renderer, GPU and CPU; crash types from the game's crash reports; how far into a session crashes happen; a list of every crash. With game telemetry on, also the last minute before a crash: VRAM, frame times, server fps and ping, and what changed first.
 - **Performance**: frame rate per month, by star system, hardware and patch; frame-time mix; memory use. From the frame-rate summary the game writes each time you leave a world. Video memory (VRAM) isn't in the logs; it comes from the info overlay (see below).
 - **Loading & servers**: loading-screen times, server regions, relogs, disconnect reasons, server response times.
 - **Shards & servers**: every shard you've joined with time on it and crash rate, every game server you've been on with its fps and health, server fps by hour of the day and health by region.
@@ -58,6 +58,7 @@ Star Citizen 5.0 can send live figures to apps on the same PC. It's off until yo
 - **It only reads.** The app opens the telemetry stream and makes no other call. It has no code to trigger game actions.
 - **What it uses:** server fps and hitches, ping, packet loss, bandwidth, your frame rate and frame times, VRAM, the shard, and the name of the place you're at. The stream also carries your handle, aUEC balance, vitals, contract, ship and weapons; the app skips those without decoding them.
 - **Where it goes:** nowhere. The connection is to `127.0.0.1` only, and readings are stored on your PC with the overlay's.
+- **Crash recorder:** while the app is running, it keeps the last 60 seconds of these figures in the data folder's `recordings`, one file per session. If Game.log shows a crash, or just stops, the recording stays and appears on the Stability tab after **Rescan logs**; after a normal quit it's deleted. It shows what changed before the crash, which isn't always what caused it.
 - **The passphrase** is saved encrypted for your Windows account in `config.json` and never shown again. **Remove passphrase** on the Live tab deletes it. If you make a new one in the game, the app asks for it.
 - If you changed the game's telemetry port, add `"telemetry": {"port": 2942}` with your port to `config.json`.
 
@@ -115,7 +116,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 npm install
 npm start          # run from source and open the window (data in ./data)
 npm run scan       # parse all logs from the command line and print totals
-npm test           # telemetry tests, against a stand-in for the game
+npm test           # telemetry and crash recorder tests, against a stand-in for the game
 npm run build      # build dist/StarCitizenInsights.exe
 ```
 
@@ -132,7 +133,7 @@ On your own PC you can also start from source with `Star Citizen Insights.vbs` (
 - `src/locate.js`: finds the install folder (launcher log, common folders on every drive).
 - `src/server.js`: local web server, folder picker and the app window launcher.
 - `public/`: the app UI (vanilla JS modules plus d3).
-- `src/telemetry/`: `client.js` listens to the game's telemetry service, `frame.js` decodes the fields the app uses, `secret.js` encrypts the passphrase.
+- `src/telemetry/`: `client.js` listens to the game's telemetry service, `frame.js` decodes the fields the app uses, `recorder.js` keeps the last minute before a crash, `secret.js` encrypts the passphrase.
 - `src/live.js`: follows the Game.log of the session being played.
 - `src/overlay/`: `reader.ps1` captures the overlay corner and runs Windows OCR, `parse.js` turns its text into numbers, `monitor.js` reads on a schedule and stores readings.
 - `public/js/journey-model.js` turns positions into a cleaned track, stops and trips; `public/js/pages/journey.js` draws the map. `public/data/starmap.json` is the map's data, built by `scripts/make-starmap.js` from starnav's `objContainers.json` and `pois.json`.

@@ -1,8 +1,11 @@
 import {columns, hbars, lines, table, fmt, legend, series, muted, critical, css, esc, ROW_H} from '../kit.js';
 import {sum, countBy, groupBy, comparePatch, sessionMonths, hardwareChanges} from '../model.js';
+import {bySecond, signs, endsBefore} from '../crash-model.js';
 import {tile, card, head, draw, b} from './common.js';
 
 const LIMIT = 20;
+// A recording that ends longer than this before the crash doesn't show it.
+const MAX_GAP_S = 300;
 const TYPES = ['GPU crash', 'Access violation', 'Freeze (deadlock)', 'Out of memory', 'Fatal error', 'Other exception', 'Crash report', 'No crash report (froze or was closed)'];
 const typeColor = (t) => ({
   'GPU crash': series(4), 'Access violation': series(0), 'Freeze (deadlock)': series(5), 'Out of memory': series(2),
@@ -29,10 +32,89 @@ function rateChart(ctx, rows, label, extraTip) {
   });
 }
 
-export function render(root, {sessions, all, open}) {
+// ---------- the crash recorder's last minute
+let picked = null;
+
+const CHARTS = [
+  {id: 'rec-frame', title: 'Frame time', fmt: (v) => `${fmt.dec(v, v > 0 && v < 10 ? 1 : 0)} ms`, series: () => [['Whole frame', series(0), 'frameMs'], ['CPU', series(2), 'mainMs'], ['GPU', series(3), 'gpuMs']]},
+  {id: 'rec-vram', title: 'VRAM', fmt: (v) => `${fmt.dec(v)} GB`, scale: 1 / 1024, series: () => [['In use', series(0), 'vramMB'], ["Driver's limit", muted(), 'vramTotalMB', true]]},
+  {id: 'rec-server', title: 'Server fps', fmt: (v) => fmt.dec(v, 0), series: () => [['Server fps', series(1), 'serverFps'], ['Lowest', critical(), 'serverFpsMin', true]]},
+  {id: 'rec-ping', title: 'Ping', fmt: (v) => `${fmt.dec(v, 0)} ms`, series: () => [['Ping', series(4), 'pingMs']], extra: (x) => [[null, 'Packet loss', fmt.pct(x.lossPct)]]},
+];
+
+const before = (s) => (s === 0 ? 'At the end' : `${-s} s before the end`);
+
+function recordingBody(s, data) {
+  const rows = bySecond(data.samples);
+  const last = data.samples[data.samples.length - 1];
+  const gap = endsBefore(data, s);
+  const found = signs(rows);
+  const facts = [
+    `${b(s.crashType)}${last.screen === 'loading' ? ' on a loading screen' : last.screen === 'menu' ? ' in the main menu' : last.place ? ` at ${b(last.place)}` : ''}, ${esc(fmt.hm(s.minutes))} into the session.`,
+    s.memAtEndMB ? `The game was using ${b(`${fmt.dec(s.memAtEndMB.ws / 1024)} GB`)} of RAM.` : '',
+    gap > 15 ? `Telemetry stopped ${b(fmt.int(gap))} seconds before the log's last line, so the very end is missing.` : '',
+  ].filter(Boolean).join(' ');
+  const list = !found ? '<p class="note">The recording is too short to tell what changed.</p>'
+    : found.length ? `<ul class="rec-signs">${found.map((x) => `<li><span>${esc(before(x.s))}</span>${esc(x.text)}</li>`).join('')}</ul>`
+      : '<p class="note">Nothing stood out: frame times, VRAM, server and ping stayed steady to the end.</p>';
+  return {rows, html: `<p class="note">${facts}</p>${list}
+    <div class="grid">${CHARTS.map((c) => `<section class="rec-chart"><h3 class="sub">${esc(c.title)}</h3>${c.series().length > 1 ? legend(c.series().map(([name, color]) => [color, name, true])) : ''}<div class="chart" id="${c.id}"></div></section>`).join('')}</div>`};
+}
+
+async function showRecording(root, s) {
+  const body = root.querySelector('#st-rec-body');
+  let data = null;
+  try {
+    const res = await fetch(`/api/recording?session=${encodeURIComponent(s.key)}`);
+    if (res.ok) data = await res.json();
+  } catch (e) {
+    // shown as missing below
+  }
+  if (!body.isConnected || picked !== s.key) return;
+  if (!data || !data.samples.length) {
+    body.innerHTML = '<p class="note">This recording can\'t be read.</p>';
+    return;
+  }
+  const {rows, html} = recordingBody(s, data);
+  body.innerHTML = html;
+  const byS = new Map(rows.map((r) => [r.s, r.sample]));
+  for (const c of CHARTS) {
+    draw(root, c.id, 170, (ctx) => {
+      const lineList = c.series().map(([name, color, key, dash]) => ({name, color, dash, get: (t) => (byS.get(t) && byS.get(t)[key] != null ? byS.get(t)[key] * (c.scale || 1) : null)}));
+      if (rows.length < 2 || !rows.some((r) => lineList[0].get(r.s) != null)) return false;
+      lines(ctx, {cats: rows.map((r) => r.s), xLabel: (t) => (t === 0 ? 'end' : `${t} s`), yFmt: c.fmt, yMin: 0, gaps: true, every: 10, series: lineList, tipHead: before,
+        tipExtra: (t) => (c.extra && byS.get(t) ? c.extra(byS.get(t)) : [])});
+      return true;
+    }, 'Not in this recording.');
+  }
+}
+
+function recordingCard(recorded, telemetryOn) {
+  const note = 'VRAM, frame times, server fps and ping leading up to a crash or freeze, once a second. What changed first is a hint, not proof of the cause.';
+  const empty = telemetryOn
+    ? 'Nothing recorded yet. While this app is running, it keeps the last minute of every session that crashes or freezes. After a crash, click Rescan logs to see it here.'
+    : 'Set up game telemetry on the <a href="#live">Live tab</a>, and this app keeps the last minute of every session that crashes or freezes.';
+  const body = recorded.length
+    ? `<div class="toolbar"><label class="select">Crash <select id="st-rec-pick">${recorded.map((s) => `<option value="${esc(s.key)}"${s.key === picked ? ' selected' : ''}>${esc(`${fmt.dateTime(s.local)} · ${s.crashType}`)}</option>`).join('')}</select></label> <button type="button" class="linkbtn" id="st-rec-open">Open session</button></div><div id="st-rec-body" class="rec-body"></div>`
+    : `<p class="note">${empty}</p>`;
+  return card('st-rec', 'The last minute before a crash', recorded.length ? note : '', {wide: true, body});
+}
+
+export async function render(root, {sessions, all, open, state}) {
+  let recordings = [];
+  let telemetryOn = false;
+  try {
+    ({recordings, telemetry: telemetryOn} = await (await fetch('/api/recordings')).json());
+  } catch (e) {
+    // the page still shows what the logs know
+  }
+  if (state.page !== 'stability') return undefined;
   const done = sessions.filter((s) => s.exit !== 'running');
   const bad = done.filter((s) => s.unclean);
   const crashes = done.filter((s) => s.exit === 'crash');
+  const recordingOf = new Map(recordings.map((r) => [r.session, r]));
+  const recorded = [...bad].reverse().filter((s) => recordingOf.has(s.key) && endsBefore(recordingOf.get(s.key), s) <= MAX_GAP_S);
+  if (!recorded.some((s) => s.key === picked)) picked = recorded.length ? recorded[0].key : null;
   const frozen = done.filter((s) => s.exit === 'no-shutdown');
   const gpu = crashes.filter((s) => s.crash.type === 'GPU crash');
   const overlayHints = crashes.filter((s) => /overlay|recording/i.test(s.crash.message || '')).length;
@@ -57,6 +139,7 @@ export function render(root, {sessions, all, open}) {
     </div>
     <p class="note">A normal quit writes a shutdown line at the end of Game.log. When the game crashes, its crash handler adds a report with the exception type. When the log just stops, the game froze and was closed, or the PC lost power. The game you're playing right now isn't counted.</p>
     <div class="grid">
+      ${recordingCard(recorded, telemetryOn)}
       ${card('st-patch', 'Crash or freeze rate by patch', 'Patches with at least 5 sessions. Bars above the dashed line are highlighted.')}
       ${card('st-driver', `Crash or freeze rate by graphics driver${latestGpu ? ` (${esc(latestGpu)})` : ''}`, 'In the order you installed them. Patches changed over the same months, so the two overlap.')}
       ${card('st-types-patch', 'What kind of crash, by patch', 'Number of bad endings on each patch, split by the crash report type.', {wide: true, legend: legend(TYPES.filter((t) => t !== 'Crash report').map((t) => [typeColor(t), t]))})}
@@ -143,8 +226,17 @@ export function render(root, {sessions, all, open}) {
       {key: 'driverShort', label: 'Driver'},
       {key: 'crashType', label: 'What happened'},
       {key: 'minutes', label: 'After', num: true, fmt: (v) => fmt.hm(v)},
+      ...(recorded.length ? [{key: 'rec', label: 'Last minute', fmt: (v, s) => (recorded.includes(s) ? 'Recorded' : '')}] : []),
       {key: 'where', label: 'Last place', fmt: (v, s) => (s.crash ? s.crash.lastDest || '' : '')},
       {key: 'msg', label: 'Details', fmt: (v, s) => (s.crash ? s.crash.exception || s.crash.message || '' : '')},
     ],
   });
+
+  if (!recorded.length) return undefined;
+  root.querySelector('#st-rec-pick').addEventListener('change', (e) => {
+    picked = e.target.value;
+    showRecording(root, recorded.find((s) => s.key === picked));
+  });
+  root.querySelector('#st-rec-open').addEventListener('click', () => open(picked));
+  return showRecording(root, recorded.find((s) => s.key === picked));
 }

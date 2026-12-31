@@ -221,7 +221,7 @@ export function lines(ctx, o) {
   const x = d3.scalePoint(o.cats, [left + 8, w - endW]).padding(o.cats.length === 1 ? 0.5 : 0);
   svg.append('g').selectAll('line').data(ticks).join('line').attr('class', 'gl').attr('x1', left).attr('x2', w - endW).attr('y1', y).attr('y2', y);
   svg.append('g').selectAll('text').data(ticks).join('text').attr('x', left - 6).attr('y', y).attr('dy', '0.32em').attr('text-anchor', 'end').text(o.yFmt);
-  const every = thinLabels(svg, o.cats, o.xLabel, x.step() || 60);
+  const every = thinLabels(svg, o.cats, o.xLabel, x.step() || 60, o.every || 1);
   svg.append('g').selectAll('text').data(o.cats.filter((c, i) => i % every === 0)).join('text')
     .attr('x', (c) => x(c)).attr('y', h - bottom + 16).attr('text-anchor', 'middle').text(o.xLabel);
   svg.append('line').attr('class', 'ax').attr('x1', left).attr('x2', w - endW).attr('y1', y(y.domain()[0])).attr('y2', y(y.domain()[0]));
@@ -230,7 +230,8 @@ export function lines(ctx, o) {
   const ends = [];
   for (const s of o.series) {
     const pts = o.cats.filter((c) => s.get(c) != null && !Number.isNaN(s.get(c)));
-    svg.append('path').datum(pts)
+    // `gaps` breaks the line where a value is missing; otherwise it runs on to the next one.
+    svg.append('path').datum(o.gaps ? o.cats : pts)
       .attr('d', d3.line().defined((c) => s.get(c) != null).x((c) => x(c)).y((c) => y(s.get(c))))
       .style('fill', 'none').style('stroke', s.color).attr('stroke-width', 2).attr('stroke-linecap', 'round').attr('stroke-linejoin', 'round')
       .attr('stroke-dasharray', s.dash ? '5 4' : null);
