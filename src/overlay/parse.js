@@ -139,10 +139,10 @@ function playerLocation(text) {
 // "Planet: pyro5 (Load Complete)", or in Stanton "Planet: OOC_Stanton_2c_Yela (working)": the nearest body as
 // system, number and moon letter (Pyro5, Stanton2c). Anything else is a misread.
 function planetCode(text) {
-  const v = text.replace(/^\s*Planet\s*:\s*/i, '').replace(/\s*\(?\s*(working|Load\s*Compl|Unloaded)[\s\S]*$/i, '').replace(/\s*\(.*$/, '');
-  const m = /([Ss]t?anton|[Pp]yr[o0d]|[Nn]yx|[Cc]astra)[\s_]*(\d)(?:([a-z])(?![a-z]))?/.exec(v);
+  const v = planetDigit(text).replace(/^\s*Planet\s*:\s*/i, '').replace(/\s*\(?\s*(working|Load\s*Compl|Unloaded)[\s\S]*$/i, '').replace(/\s*\(.*$/, '');
+  const m = /([Ss]t?anton|[Pp]yr[o0d]|[Nn]yx)[\s_]*(\d)(?:([a-z])(?![a-z]))?/.exec(v);
   if (!m) return null;
-  return `${{s: 'Stanton', p: 'Pyro', n: 'Nyx', c: 'Castra'}[m[1][0].toLowerCase()]}${m[2]}${m[3] || ''}`;
+  return `${SYSTEMS[m[1][0].toLowerCase()]}${m[2]}${m[3] || ''}`;
 }
 
 // ---------- where you are
@@ -155,13 +155,12 @@ function planetCode(text) {
 // "<" or a bullet and garbles a digit now and then, so a number only counts with the right decimals and with
 // nothing unreadable between it and the one before; the system position is checked against its second copy.
 const ZONE_ROW = /Zone\s*[:;]|P[o0]s\s*[:.;,i"„]|\d[.,]\d{4}\s?km/i;
-const SYSTEMS = {s: 'Stanton', p: 'Pyro', n: 'Nyx', c: 'Castra'};
+const SYSTEMS = {s: 'Stanton', p: 'Pyro', n: 'Nyx'};
 const BODIES = {
   hurston: 'Stanton1', arial: 'Stanton1a', aberdeen: 'Stanton1b', magda: 'Stanton1c', ita: 'Stanton1d',
   crusader: 'Stanton2', cellin: 'Stanton2a', daymar: 'Stanton2b', yela: 'Stanton2c',
   arccorp: 'Stanton3', lyria: 'Stanton3a', wala: 'Stanton3b', microtech: 'Stanton4', calliope: 'Stanton4a', clio: 'Stanton4b', euterpe: 'Stanton4c',
   monox: 'Pyro2', bloom: 'Pyro3', terminus: 'Pyro6', ignis: 'Pyro5a', vatra: 'Pyro5b', adir: 'Pyro5c', fairo: 'Pyro5d', fuego: 'Pyro5e', vuur: 'Pyro5f',
-  delamar: 'Nyx1',
 };
 const MAKERS = /^\W*(RSI|AEGS|ANVL|ARGO|BANU|CNOU|CRUS|DRAK|ESPR|GAMA|GRIN|KRIG|MISC|MRAI|ORIG|TMBL|VNCL|XIAN|XNAA|Aegis|Anvil|Origin|Drake|Mirai)\b/i;
 const SYS_ZONE = /System|stem_|Root|^\W*oot\b/i;
@@ -187,11 +186,16 @@ function distances(text) {
   return out;
 }
 
-function bodyOf(name) {
+// Nyx's and Pyro's planets are just "nyx1" and "pyro5" on the overlay, and OCR makes letters of that last digit:
+// "nyxl", "pyrol", "pyros".
+const planetDigit = (s) => s.replace(/\b(nyx(?!s)|pyr[o0])([lI|s])(?![a-z0-9])/gi, (_, sys, c) => `${sys}${/s/i.test(c) ? 5 : 1}`);
+
+function bodyOf(text) {
+  const name = planetDigit(text);
   const word = (name.toLowerCase().match(/[a-z]+/g) || []).find((w) => BODIES[w]);
   if (word) return BODIES[word];
   // (A digit followed by more digits is an id, as in "Hangar_LargeTop_RestStop_Pyro 862143775348".)
-  const m = /(St\w{2,4}on|Pyr[o0d]|Nyx|Castra)[\s_¯-]*(\d)(?!\d)(?:[\s_¯-]*([a-f])(?![a-z]))?/i.exec(name);
+  const m = /(St\w{2,4}on|Pyr[o0d]|Nyx)[\s_¯-]*(\d)(?!\d)(?:[\s_¯-]*([a-f])(?![a-z]))?/i.exec(name);
   return m ? `${SYSTEMS[m[1][0].toLowerCase()]}${m[2]}${(m[3] || '').toLowerCase()}` : null;
 }
 
@@ -206,18 +210,26 @@ function lagrangeOf(name) {
 }
 
 // "jumppoint_pyro_stanton" in Pyro, "OOC_JumpPoint_stanton_pyro" on the Stanton side: here first, then there.
+// The two ends of the Stanton-Nyx jump carry other systems' names: "nyx_castra" is what the game shows as Nyx's
+// Stanton Gateway, "stanton_magnus" is Stanton's Nyx Gateway.
+const LEADS_TO = {Nyx_Castra: 'Stanton', Stanton_Magnus: 'Nyx'};
 function jumpOf(name) {
-  const sys = (w) => (/^\w?tanton$/i.test(w) ? 'Stanton' : /^p\w?ro$/i.test(w) ? 'Pyro' : /^nyx$/i.test(w) ? 'Nyx' : /^castra$/i.test(w) ? 'Castra' : null);
-  const m = /jump\s*poi\w*?[^a-z]*(p\w?ro|\w?tanton|nyx|castra)[^a-z]*(p\w?ro|\w?tanton|nyx|castra)/i.exec(name);
-  return m && sys(m[1]) && sys(m[2]) ? {from: sys(m[1]), to: sys(m[2])} : null;
+  const sys = (w) => (/^\w?tanton$/i.test(w) ? 'Stanton' : /^p\w?ro$/i.test(w) ? 'Pyro' : /^nyx$/i.test(w) ? 'Nyx' : /^castra$/i.test(w) ? 'Castra' : /^magnus$/i.test(w) ? 'Magnus' : null);
+  const m = /jump\s*poi\w*?[^a-z]*(p\w?ro|\w?tanton|nyx|castra)[^a-z]*(p\w?ro|\w?tanton|nyx|castra|magnus)/i.exec(name);
+  const [from, to] = m ? [sys(m[1]), sys(m[2])] : [];
+  return from && to && from !== 'Castra' ? {code: `JP_${from}_${to}`, from, to: LEADS_TO[`${from}_${to}`] || to} : null;
 }
 
 // A place or zone name that says which star system it's in: Nyx_TSG_QVExtractionStation_016,
 // AsteroidClusterBase_Nyx_Social_Keeger_001, Stanton1_Lorville, PyroSolarSystem, RR_P2_L4 (Pyro's stations),
-// GrimHEX.
+// RR_JP_NyxCastra (a gateway station: here first, then there), GrimHEX. "castra" with the rest of the name lost is
+// Nyx's gateway to Stanton (see jumpOf); there is no Castra system in the game.
 function systemOfPlace(name) {
   const s = String(name || '');
+  const jp = /RR_JP_(Stanton|Pyro|Nyx)/i.exec(s);
+  if (jp) return jp[1][0].toUpperCase() + jp[1].slice(1).toLowerCase();
   const m = /(?:^|[\s_¯-])(Stanton|Pyro|Nyx|Castra)(?=$|[\s_¯\d-]|SolarSystem)/i.exec(s);
+  if (m && /castra/i.test(m[1])) return 'Nyx';
   if (m) return m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
   if (/^RR_P\d_/i.test(s)) return 'Pyro';
   if (/^RR_(HUR|CRU|ARC|MIC)_/i.test(s) || /Gr[il1|]?[mn]\s*HEX/i.test(s)) return 'Stanton';
@@ -256,7 +268,7 @@ function whereabouts(list) {
     const jump = !body && jumpOf(z.name);
     if (/Jump\s*Tunn/i.test(z.name)) out.tunnel = true;
     if (jump) {
-      out.body = `JP_${jump.from}_${jump.to}`;
+      out.body = jump.code;
       out.system = jump.from;
       if (out.tunnel) out.jumpTo = jump.to;
     }

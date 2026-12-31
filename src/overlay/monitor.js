@@ -70,6 +70,26 @@ function bestLocation(t, parsed, lastSeen, ctx, movedAt) {
   return best ? best.name : null;
 }
 
+// Readings saved up to 0.3.3 took a half-read "jumppoint_nyx_castra" for a star system called Castra, and stayed
+// there until the overlay named another. They were in Nyx, or in Stanton after a jump tunnel (see jumpOf in parse.js).
+function fixCastra(readings) {
+  let session = null;
+  let real = 'Nyx';
+  for (const r of readings) {
+    if (r.session !== session) [session, real] = [r.session, 'Nyx'];
+    if (r.system === 'Castra') {
+      if (r.systemSeen) real = 'Nyx';
+      r.system = real;
+    }
+    if (/^Castra/.test(r.body || '')) for (const k of ['body', 'local']) delete r[k];
+    if (r.jumpTo === 'Castra') {
+      r.jumpTo = 'Stanton';
+      real = 'Stanton';
+    }
+  }
+  return readings;
+}
+
 function gameRunning() {
   return new Promise((resolve) => {
     execFile('tasklist.exe', ['/FI', 'IMAGENAME eq StarCitizen.exe', '/NH', '/FO', 'CSV'], {windowsHide: true, timeout: 10000},
@@ -112,7 +132,7 @@ class OverlayMonitor {
         }
       }
     }
-    return out;
+    return fixCastra(out);
   }
 
   // The overlay names the star system only near a planet, moon, Lagrange or jump point, or at a station whose
@@ -323,4 +343,4 @@ class OverlayMonitor {
   }
 }
 
-module.exports = {OverlayMonitor, REGION, fixWithPrevious, bestLocation};
+module.exports = {OverlayMonitor, REGION, fixWithPrevious, bestLocation, fixCastra};

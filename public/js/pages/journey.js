@@ -106,7 +106,7 @@ export async function render(root, {state}) {
           <input type="range" id="jr-slider" min="${j.points.length ? j.points[0].at : 0}" max="${j.points.length ? j.points[j.points.length - 1].at : 0}" step="1000" aria-label="Time">
           <span id="jr-time-label" class="jr-time-label"></span>
         </div>
-        <p class="note">Scroll to zoom, left-drag to turn and tilt, right-drag to move${j.systems.length ? '; double-click a planet or moon to see it as a globe' : ''}. Planet and moon positions are from the starnav community data (MIT); Pyro's Lagrange points there are approximate, and the map corrects those your readings show to be off.</p>
+        <p class="note">Scroll to zoom, left-drag to turn and tilt, right-drag to move${j.systems.length ? '; double-click a planet or moon to see it as a globe' : ''}. Planet and moon positions are from the starnav community data (MIT), Nyx's from the <a href="https://api.star-citizen.wiki" target="_blank" rel="noopener">Star Citizen Wiki API</a>; Pyro's Lagrange points are approximate, and the map corrects those your readings show to be off.</p>
       </section>
       <section class="card jr-list">
         <h2>Stops and trips</h2>
@@ -427,7 +427,7 @@ function makeMap(canvas, j) {
       reset();
     }
     const s = sys();
-    flyTo(framing([xyz(s.star), ...s.bodies.map(xyz), ...s.jumps.map(xyz)], 1e6));
+    flyTo(framing([xyz(s.star), ...s.bodies.map(xyz), ...s.jumps.map(xyz), ...(s.stations || []).map(xyz)], 1e6));
   }
 
   function focus(it) {
@@ -523,20 +523,32 @@ function makeMap(canvas, j) {
       ctx.setLineDash([]);
     };
 
+    const diamond = (p) => {
+      ctx.fillStyle = col.faint;
+      ctx.beginPath();
+      ctx.moveTo(p[0], p[1] - 3.5); ctx.lineTo(p[0] + 3.5, p[1]); ctx.lineTo(p[0], p[1] + 3.5); ctx.lineTo(p[0] - 3.5, p[1]); ctx.closePath();
+      ctx.fill();
+    };
     // Lagrange points, unless your readings showed the data's position to be off.
     for (const l of s.lagrange) {
       const fixed = j.bodies[l.code];
       if (fixed && fixed.off) continue;
       const p = project(fixed && fixed.fitted ? xyz(fixed) : xyz(l));
       if (!inView(p, 20)) continue;
-      ctx.fillStyle = col.faint;
-      ctx.beginPath();
-      ctx.moveTo(p[0], p[1] - 3.5); ctx.lineTo(p[0] + 3.5, p[1]); ctx.lineTo(p[0], p[1] + 3.5); ctx.lineTo(p[0] - 3.5, p[1]); ctx.closePath();
-      ctx.fill();
+      diamond(p);
       const planet = planets.find((b) => l.code.startsWith(`${b.code}_`));
       const pp = planet && project(xyz(planet));
       if (!pp || Math.hypot(p[0] - pp[0], p[1] - pp[1]) > 70) queue(5, l.station ? `${l.name} · ${l.station}` : l.name, p[0] + 6, p[1] + 4, {color: col.faint, size: 10.5});
       hits.push({x: p[0], y: p[1], r: 7, tip: () => [l.name, [[null, 'Lagrange point', l.planet || ''], ...(l.station ? [[null, 'Station', l.station]] : []), ...(l.approx && !(fixed && fixed.fitted) ? [[null, 'Position', 'approximate']] : [])]]});
+    }
+
+    // Stations out on their own (Nyx's). One you stopped at has the stop's label.
+    for (const st of s.stations || []) {
+      const p = project(xyz(st));
+      if (!inView(p, 20)) continue;
+      diamond(p);
+      if (!j.stops.some((x) => x.system === view.system && x.pos && Math.hypot(x.pos[0] - st.x, x.pos[1] - st.y) < 100)) queue(5, st.name, p[0] + 6, p[1] + 4, {color: col.faint, size: 10.5});
+      hits.push({x: p[0], y: p[1], r: 7, tip: () => [st.name, [[null, 'Station', '']]]});
     }
 
     // Jump points: the map data's, and those your readings found that it doesn't have (Pyro's).
@@ -553,7 +565,7 @@ function makeMap(canvas, j) {
       ctx.arc(p[0], p[1], 5, 0, 2 * Math.PI);
       ctx.stroke();
       queue(3, `To ${jp.to}`, p[0] + 8, p[1] + 4);
-      hits.push({x: p[0], y: p[1], r: 8, tip: () => [jp.name, [[null, 'Jump point to', jp.to]]]});
+      hits.push({x: p[0], y: p[1], r: 8, tip: () => [jp.name, [[null, 'Jump point to', jp.to], ...(jp.station ? [[null, 'Station', jp.station]] : [])]]});
     }
 
     // The star, planets and moons, farthest first so nearer ones cover them; to scale once you're close enough,

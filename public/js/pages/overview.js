@@ -1,15 +1,18 @@
 import {columns, hbars, calendar, fmt, legend, series, muted, ROW_H} from '../kit.js';
 import {sum, median, countBy, sessionMonths, hardwareChanges, comparePatch, groupBy, quarterRange} from '../model.js';
 import {tile, card, head, draw, b} from './common.js';
+import {NYX_1_PLACE} from '../journey-model.js';
 
 const PLACES = {
   GrimHEX: 'Grim HEX (Yela)', Stanton1_Lorville: 'Lorville (Hurston)', Stanton3_Area18: 'Area18 (ArcCorp)', Stanton4_NewBabbage: 'New Babbage (microTech)',
-  Stanton2_Orison: 'Orison (Crusader)', Nyx_Levski: 'Levski (Nyx)', AsteroidClusterBase_Nyx_Social_Keeger_001: 'Keeger social hub (Nyx)',
+  Stanton2_Orison: 'Orison (Crusader)', Nyx_Levski: 'Levski (Nyx)',
+  AsteroidClusterBase_Nyx_Social_Keeger_001: 'People\'s Service Station Alpha (Nyx)', AsteroidClusterBase_Nyx_Social_Keeger_002: 'People\'s Service Station Delta (Nyx)',
+  AsteroidClusterBase_Nyx_Social_Keeger_003: 'People\'s Service Station Theta (Nyx)', AsteroidClusterBase_Nyx_Social_Keeger_004: 'People\'s Service Station Lambda (Nyx)',
   RR_P2_L4: 'Checkmate (Pyro II L4)', RR_P3_L1: 'Starlight Service Station (Pyro III L1)',
   RR_P3_LEO: 'Station in Pyro III orbit', RR_P6_LEO: 'Station in Pyro VI orbit', RR_HUR_LEO: 'Station in Hurston orbit',
   RR_CRU_LEO: 'Station in Crusader orbit', RR_ARC_LEO: 'Station in ArcCorp orbit', RR_MIC_LEO: 'Station in microTech orbit',
   RR_JP_StantonPyro: 'Stanton–Pyro jump point station', RR_JP_PyroStanton: 'Pyro–Stanton jump point station',
-  RR_JP_StantonMagnus: 'Stanton–Magnus jump point station', RR_JP_NyxCastra: 'Nyx–Castra jump point station',
+  RR_JP_StantonMagnus: 'Nyx Gateway (Stanton)', RR_JP_NyxCastra: 'Stanton Gateway (Nyx)', RR_JP_NyxPyro: 'Pyro Gateway (Nyx)', RR_JP_PyroNyx: 'Nyx Gateway (Pyro)',
 };
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 const STANTON = {
@@ -31,6 +34,7 @@ export const placeName = (k) => {
   if (PLACES[k]) return PLACES[k];
   if (gameNames.has(k)) return gameNames.get(k);
   if ((m = /^(Stanton|Pyro|Nyx|Castra)(\d)([a-z]?)$/i.exec(k))) return `Near ${body(m[1], m[2], m[3])}`;
+  if ((m = NYX_1_PLACE.exec(k))) return m[1];
   if ((m = /^RR_P(\d)_L(\d)$/.exec(k))) return `Station at Pyro ${ROMAN[m[1]]} L${m[2]}`;
   if ((m = /^([A-Za-z]+)(\d)_L(\d)$/.exec(k))) return `Space near ${m[1]} ${ROMAN[m[2]]} L${m[3]}`;
   if ((m = /^(Stanton|Pyro|Nyx|Castra)(\d)([a-z]?)_(.+)$/.exec(k))) {

@@ -90,7 +90,9 @@ The top of the overlay is a stack of "Zone … Pos" lines: your position inside 
 - OCR garbles a digit now and then. The system position is printed twice and a reading counts when both copies agree, or when another reading within 3 minutes agrees with it, or when it lies on the straight line between two good readings (quantum travel goes in a straight line). The rest are left out.
 - A **stop** is 2 minutes or more within 5 km. Near a planet or moon this is measured in the body's own turning frame, so sitting at Grim HEX for an hour is one spot, not an arc around Yela. Stops are named from the overlay's location line, from Game.log seeing you open your inventory there, or from the nearest named place on the planet or moon (within 10 km).
 - **Trips** between stops are split into quantum travel (faster than 50 km/s), jumps between systems and flights. A loading screen in between marks a relog or respawn.
-- The map is drawn by the app from coordinates; there are no map images. Positions of planets, moons, Lagrange points and named places come from the [starnav](https://crates.io/crates/starnav) community data (MIT, see `THIRD-PARTY-NOTICES.md`), converted with `scripts/make-starmap.js`. In Stanton they match the overlay to the metre. Pyro's Lagrange points there are placed by rule and some are off (Pyro III L1 by about 280,000 km): where your readings show a position to be wrong, the app works out the right one from them, or leaves the marker off. Pyro's jump points are placed where you jumped. The data's Nyx predates the system's current layout, so Nyx shows its star and your track only.
+- The map is drawn by the app from coordinates; there are no map images. Positions of planets, moons, Lagrange points and named places come from the [starnav](https://crates.io/crates/starnav) community data (MIT, see `THIRD-PARTY-NOTICES.md`), converted with `scripts/make-starmap.js`. In Stanton they match the overlay to the metre. Pyro's Lagrange points there are placed by rule and some are off (Pyro III L1 by about 280,000 km): where your readings show a position to be wrong, the app works out the right one from them, or leaves the marker off. Pyro's jump points are placed where you jumped.
+- That data's Nyx predates the system's current layout, so Nyx (Nyx I, Levski, the stations and both gateways) comes from the [Star Citizen Wiki API](https://api.star-citizen.wiki), added with `scripts/add-nyx.js`. The places checked against the overlay (Nyx I, Levski, the four People's Service Stations and the gateways) match it to within 5 km.
+- Up to version 0.3.3 the app couldn't read Nyx I's name on the overlay. Those readings still have your position in the system, which places them at the planet, but not your spot on its surface.
 - Positions are stored from version 0.3.0 on, so earlier sessions have no journey.
 
 **Health** of a reading is 60% the server's fps and 40% the lowest fps in the overlay's measuring window, both out of 30 (what game servers run at), minus 2 points per hitch. 80+ is good, 60+ fair, 40+ poor, lower is bad. A **game server's** health is the median of its readings; the **shard's** health is the health of the game servers you've been on in the last two hours, weighted by how many players each one has. Servers you haven't visited can't be seen from your PC.
@@ -116,7 +118,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 npm install
 npm start          # run from source and open the window (data in ./data)
 npm run scan       # parse all logs from the command line and print totals
-npm test           # telemetry and crash recorder tests, against a stand-in for the game
+npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names and map of Nyx
 npm run build      # build dist/StarCitizenInsights.exe
 ```
 

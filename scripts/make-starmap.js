@@ -3,7 +3,7 @@
 // (https://crates.io/crates/starnav, MIT): `node scripts/make-starmap.js <objContainers.json> <pois.json>`.
 // Positions are kept in km. Stanton's positions match the overlay to the metre; Pyro's Lagrange points in that data
 // are placed by rule (90% / 110% of the planet's distance, round angles) and are known to be off for Pyro III L1,
-// so the map marks them as approximate.
+// so the map marks them as approximate. Nyx is added afterwards by scripts/add-nyx.js.
 
 const fs = require('fs');
 const path = require('path');
@@ -52,7 +52,7 @@ for (const sys of SYSTEMS) {
     });
   }
   // The source's Nyx predates the system's current layout: its one body, Delamar, sits 21,000 km from the star,
-  // while Levski and Nyx's stations are tens of millions of km out. Nyx gets its star only.
+  // while Levski and Nyx's stations are tens of millions of km out. Here Nyx gets its star only.
   if (sys === 'Nyx') s.bodies = [];
   // A moon far from its planet is a data error (Fuego sits next to Pyro IV in the source); leave it off the map.
   s.bodies = s.bodies.filter((b) => {
@@ -94,7 +94,7 @@ const KEEP = /^(LandingZone|Spaceport|OrbitalStation|Outpost|ColonialOutpost|Col
 const bodyCode = new Map();
 for (const sys of SYSTEMS) for (const b of out.systems[sys].bodies) bodyCode.set(`${sys}|${b.name.toLowerCase()}`, b.code);
 // The POI file names a few bodies differently from the body list.
-for (const c of containers) if (['Planet', 'Moon'].includes(c.cont_type)) bodyCode.set(`${c.system}|${c.name.toLowerCase()}`, codeOf(c));
+for (const c of containers) if (['Planet', 'Moon'].includes(c.cont_type) && c.system !== 'Nyx') bodyCode.set(`${c.system}|${c.name.toLowerCase()}`, codeOf(c));
 let kept = 0;
 for (const p of pois) {
   if (!KEEP.test(p.poi_type) || !p.obj_container || !p.name) continue;

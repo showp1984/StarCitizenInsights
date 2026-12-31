@@ -7,6 +7,9 @@
 - **Crash recorder:** with telemetry on, the app keeps the last minute before a crash or freeze. The Stability tab shows VRAM, frame times, server fps and ping second by second, and lists what changed first. Recordings of sessions that end normally are deleted.
 - New Frame time chart: how long each frame takes, and how much of that the CPU and the GPU need.
 - Places the app had no name for show the game's own name once telemetry has seen them.
+- **Nyx on the Journey map:** Nyx I (new in Star Citizen 5.0), Levski, the People's Service Stations, the QV Breaker stations, the Glaciem transit points and the gateways to Pyro and Stanton. Positions from the Star Citizen Wiki API.
+- Fixed: time on Nyx I counted as open space, because OCR reads the overlay's "nyx1" as "nyxl" (the same went for Pyro I). Earlier sessions show their stops on Nyx I now too.
+- Fixed: sessions could show a "Castra" star system, which isn't in the game. It's what the game's files call Nyx's gateway to Stanton. The gateways between Stanton and Nyx now have the names the game shows.
 
 ## 0.3.3
 

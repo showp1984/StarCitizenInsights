@@ -128,6 +128,23 @@ export function buildJourney(readings, map, {nameOf = (k) => k, events = [], pla
     if (c) bodies[code] = {...c, code, system: sys};
   }
 
+  // Close to a planet or moon the overlay mostly wasn't read as naming (Nyx I up to version 0.3.3), your system
+  // position still says which one it is. `ring` is your distance from its axis and your height: they stay the same
+  // while it turns with you on it.
+  const unnamed = new Map();
+  for (const r of all) {
+    const b = !r.body && r.p && (map.systems[r.system]?.bodies || []).find((x) => dist(r.p, [x.x, x.y, x.z]) < 1.5 * x.r);
+    if (b) (unnamed.get(b) || unnamed.set(b, []).get(b)).push(r);
+  }
+  for (const [b, list] of unnamed) {
+    if ((byBody.get(b.code) || []).length >= list.length) continue;
+    for (const r of list) {
+      r.body = b.code;
+      r.ring = [dist2(r.p, [b.x, b.y]), (r.p[2] ?? 0) - b.z];
+    }
+    bodies[b.code] = bodies[b.code] || {...b, system: list[0].system};
+  }
+
   const pts = all.filter((r) => r.p || r.l);
   const gap = (a, b) => b.at - a.at > GAP_MS;
 
@@ -161,6 +178,7 @@ export function buildJourney(readings, map, {nameOf = (k) => k, events = [], pla
     const a = c.anchor;
     if (r.l && a.l && r.body === a.body) return dist(r.l, a.l) <= STOP_RADIUS;
     const prev = [...c.list].reverse().find((x) => x.p);
+    if (r.ring && a.ring && r.body === a.body && Math.hypot(r.ring[0] - a.ring[0], r.ring[1] - a.ring[1]) > STOP_RADIUS / 5) return false;
     return !!(r.p && prev) && dist(r.p, prev.p) <= STOP_RADIUS + (prev.body ? (0.7 * (r.at - prev.at)) / 1000 : 0);
   };
   const stops = [];
@@ -236,7 +254,7 @@ function bodyName(code, map) {
   for (const s of Object.values(map.systems)) {
     const b = s.bodies.find((x) => x.code === code);
     if (b) return b.name;
-    const l = s.lagrange.find((x) => x.code === code);
+    const l = s.lagrange.find((x) => x.code === code) || s.jumps.find((x) => x.code === code);
     if (l) return l.name;
   }
   let m;
@@ -260,14 +278,19 @@ const mean = (vs) => {
   });
 };
 
+// "location_ht_a_extraction_xl_hub_001 (Shubin Capital BZQ-864)": so far only Nyx I has places like these.
+export const NYX_1_PLACE = /^(?:location|sector|cluster)_ht_\w+ \((.+)\)$/;
+
 // Game.log's inventory location counts for a stop only when it belongs to the body you were at.
 function fitsBody(location, body) {
   let m;
   if (!location || !body) return false;
   if ((m = /^RR_P(\d)_L(\d)$/.exec(location))) return body === `Pyro${m[1]}_L${m[2]}`;
   if ((m = /^RR_P(\d)_LEO$/.exec(location))) return body === `Pyro${m[1]}`;
+  if ((m = /^RR_JP_(Stanton|Pyro|Nyx)([A-Z][a-z]+)$/.exec(location))) return body === `JP_${m[1]}_${m[2]}`;
   if ((m = /^RR_(HUR|CRU|ARC|MIC)_LEO$/.exec(location))) return body === `Stanton${{HUR: 1, CRU: 2, ARC: 3, MIC: 4}[m[1]]}`;
   if (location === 'GrimHEX') return body === 'Stanton2c';
+  if (NYX_1_PLACE.test(location)) return body === 'Nyx1';
   if ((m = /^(Stanton|Pyro|Nyx)(\d[a-z]?)_/.exec(location))) return body === `${m[1]}${m[2]}`;
   return false;
 }
@@ -277,7 +300,9 @@ function describeStop(list, bodies, map, nameOf, knownPlaces, logPlaces) {
   const last = list[list.length - 1];
   const body = most(list.map((r) => r.body));
   const local = mean(list.filter((r) => r.l && r.body === body).map((r) => r.l));
-  const pos = mean(list.filter((r) => r.d).map((r) => r.d));
+  // (Where the planet's turning is still in the positions, the first one: their average would lie inside the planet.)
+  const ring = mean(list.filter((r) => r.ring).map((r) => r.ring));
+  const pos = ring && !local ? list.find((r) => r.d).d : mean(list.filter((r) => r.d).map((r) => r.d));
   // A place name from the overlay's location line, from an earlier visit, or from Game.log seeing you open your
   // inventory during the stop. (A reading's `location` may be Game.log's last one, long out of date.)
   const here = (l) => l && !/SolarSystem$|^[A-Z][a-z]+\d[a-z]?$|^[A-Z][a-z]+\d_L\d$/.test(l);
@@ -300,6 +325,7 @@ function describeStop(list, bodies, map, nameOf, knownPlaces, logPlaces) {
   let detail = body ? bodyName(body, map) : system ? `${system} system` : '';
   let near = null;
   let altitude = null;
+  if (planet && !local && ring && b && b.r) altitude = Math.hypot(ring[0], ring[1]) - b.r;
   if (planet && local) {
     const r = b && b.r ? b.r : null;
     altitude = r && local[2] != null ? Math.hypot(...local) - r : null;

@@ -30,6 +30,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Star Citizen Wiki API (map data for Nyx)
+
+The positions of Nyx I, Levski and Nyx's stations and jump points in `public/data/starmap.json` come from the Star Citizen Wiki API (https://api.star-citizen.wiki), fetched on 2026-12-31 for game version 5.0.0, a community project that asks public projects for credit and allows no commercial use of its data. The data itself is taken from the game's files and belongs to Cloud Imperium.
+
 ## d3
 
 The app bundles d3 (https://d3js.org), licensed under the ISC License.
