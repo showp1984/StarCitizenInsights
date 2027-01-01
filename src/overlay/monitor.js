@@ -97,6 +97,18 @@ function gameRunning() {
   });
 }
 
+// What the Live tab says while telemetry delivers and the overlay can't be read. Telemetry comes straight from the
+// game, so it goes on when the game isn't in front; only what the overlay alone has is missing.
+function telemetryOnly({why, message}) {
+  const text = {
+    background: 'Reading telemetry while the game is in the background. Player counts, server name and position need it in front',
+    minimized: 'Reading telemetry while the game is minimized. Player counts, server name and position need it in front',
+    hidden: "Reading the game's telemetry. For player counts, server name and position, type r_displayinfo 3 in the game console (~)",
+    off: "Reading the game's telemetry. Player counts, server name and position need the overlay, which is switched off here",
+  };
+  return text[why] || `Reading the game's telemetry. ${message}`;
+}
+
 class OverlayMonitor {
   constructor({dataDir, readerScript, getContext, getSettings, telemetry = null}) {
     this.dir = path.join(dataDir, 'overlay');
@@ -242,16 +254,16 @@ class OverlayMonitor {
     fs.appendFileSync(index, `${JSON.stringify({t: reading.t, missing, image, lines})}\n`);
   }
 
-  // One look at the overlay: {parsed, lines, cpuMs} when it could be read, else {state, message} saying why not.
+  // One look at the overlay: {parsed, lines, cpuMs} when it could be read, else {state, message, why} saying why not.
   // `have` lists the fields telemetry already delivers, which aren't worth another look at the capture.
   async readOverlay(have) {
     if (!this.proc) this.startReader();
     const res = await this.ask(`read ${REGION.width} ${REGION.height} ${REGION.scale} ${REGION.threshold}`);
     if (res.error) return {state: 'error', message: `Overlay reading failed: ${res.error}`};
     if (!res.game) return {state: 'no-game', message: 'Star Citizen is not running'};
-    if (res.minimized) return {state: 'paused', message: 'Star Citizen is minimized'};
+    if (res.minimized) return {state: 'paused', why: 'minimized', message: 'Overlay reading is paused while Star Citizen is minimized'};
     // Behind another window the corner shows that window instead of the game.
-    if (!res.foreground) return {state: 'paused', message: 'Paused while Star Citizen is in the background'};
+    if (!res.foreground) return {state: 'paused', why: 'background', message: 'Overlay reading is paused while Star Citizen is in the background'};
     let extraCpu = 0;
     const again = async (threshold) => {
       const more = await this.ask(`again ${REGION.scale} ${threshold}`);
@@ -262,7 +274,7 @@ class OverlayMonitor {
     const parsed = await parseCapture(lines, again, have);
     if (!parsed.ok) {
       if (this.getSettings().debug && lines.length) await this.keepForDiagnosis({t: new Date().toISOString().slice(0, 19)}, lines, KEY_FIELDS);
-      return {state: 'no-overlay', message: 'The overlay is not on screen. In the game console (~) type r_displayinfo 3'};
+      return {state: 'no-overlay', why: 'hidden', message: 'The overlay is not on screen. In the game console (~) type r_displayinfo 3'};
     }
     return {parsed, lines, cpuMs: res.cpuMs + extraCpu};
   }
@@ -323,7 +335,7 @@ class OverlayMonitor {
       if (tel) await tel.ensure();
       const early = tel && tel.reading();
       const have = early ? KEY_FIELDS.concat('clientFps').filter((k) => early[k] != null) : [];
-      const look = enabled ? await this.readOverlay(have) : {state: 'off', message: 'Overlay reading is switched off'};
+      const look = enabled ? await this.readOverlay(have) : {state: 'off', why: 'off', message: 'Overlay reading is switched off'};
       if (look.state === 'no-game') return this.setStatus(look.state, look.message);
       // Reading the overlay takes a moment; take telemetry's numbers from the same time if a newer frame came in.
       const live = (tel && tel.reading()) || early;
@@ -335,7 +347,7 @@ class OverlayMonitor {
       const reading = this.record(new Date().toISOString().slice(0, 19), look.parsed, live, look.cpuMs);
       const missing = KEY_FIELDS.filter((k) => reading[k] == null);
       if (look.parsed && missing.length && this.getSettings().debug) await this.keepForDiagnosis(reading, look.lines, missing);
-      if (!look.parsed) return this.setStatus('reading', `Reading the game's telemetry. ${look.message}`);
+      if (!look.parsed) return this.setStatus('reading', telemetryOnly(look));
       return this.setStatus('reading', live ? "Reading the game's telemetry and the overlay" : 'Reading the overlay');
     } finally {
       this.busy = false;
@@ -343,4 +355,4 @@ class OverlayMonitor {
   }
 }
 
-module.exports = {OverlayMonitor, REGION, fixWithPrevious, bestLocation, fixCastra};
+module.exports = {OverlayMonitor, telemetryOnly, REGION, fixWithPrevious, bestLocation, fixCastra};

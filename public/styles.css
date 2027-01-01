@@ -188,6 +188,7 @@ tr.clickable:hover td { background: var(--panel-2); }
 
 /* Live tab */
 .live-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; }
+.live-status .pulse + span { max-width: calc(100% - 24px); }
 .live-status .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; }
 .live-status.reading .pulse { background: var(--ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); animation: pulse 2s infinite; }
 .live-status.paused .pulse, .live-status.no-overlay .pulse { background: var(--warn); }

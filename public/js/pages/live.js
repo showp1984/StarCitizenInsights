@@ -32,9 +32,9 @@ function telemetryRow(t) {
       <button type="submit" class="btn">Connect</button>
       <span class="note error" id="tm-error" role="alert"></span>
     </form>`;
-  const steps = `<p class="note">Star Citizen 5.0 can send exact server fps, ping, packet loss, VRAM and frame times to apps on this PC. In the game, open <b>Options &gt; Comms, FOIP, VR &amp; Head Tracking</b>, scroll to the end, set <b>Game Telemetry</b> and <b>Game Telemetry Debug Info</b> to Yes, then click <b>Game Telemetry Passphrase</b> to copy it. Leave Game Telemetry Actions off: this app only reads. The passphrase is stored encrypted on this PC.</p>`;
+  const steps = `<p class="note">Star Citizen 5.0 can send exact server fps, ping, packet loss, VRAM and frame times to apps on this PC, also while the game is in the background, where the overlay can't be read. In the game, open <b>Options &gt; Comms, FOIP, VR &amp; Head Tracking</b>, scroll to the end, set <b>Game Telemetry</b> and <b>Game Telemetry Debug Info</b> to Yes, then click <b>Game Telemetry Passphrase</b> to copy it. Leave Game Telemetry Actions off: this app only reads. The passphrase is stored encrypted on this PC.</p>`;
   return `<div class="live-status ${TELEMETRY_TONE[t.state] || ''}" id="tm-row">
-      <span class="pulse"></span><span>Game telemetry: ${esc(t.message)}${t.state === 'connected' ? '. If the game crashes, its last minute is kept on the Stability tab' : ''}</span>
+      <span class="pulse"></span><span>Game telemetry: ${esc(t.message)}${t.state === 'connected' ? ', also while it\'s in the background. If it crashes, its last minute is kept on the Stability tab' : ''}</span>
       ${t.hasPassphrase ? `<span class="live-controls">
         <label><input type="checkbox" id="tm-enabled"${t.enabled ? ' checked' : ''}> Use telemetry</label>
         <button type="button" class="linkbtn" id="tm-forget">Remove passphrase</button>
@@ -136,7 +136,7 @@ export async function render(root, {state}) {
       ${card('lv-net', 'Ping', 'Your connection to the server.', {})}
       ${card('lv-memory', 'Memory', 'The game in RAM and reserved, and video memory (VRAM) in use on your graphics card.', {legend: legend([[series(3), 'In RAM', true], [series(2), 'Reserved', true], [series(0), 'VRAM', true]])})}
       ${timeline.some((r) => r.frameMs != null) ? card('lv-frame', 'Frame time', 'How long each of your frames takes, and how much of it the game\'s main thread (CPU) and the graphics card (GPU) need. Whichever is closer to the whole frame is holding your fps back.', {legend: legend([[series(0), 'Whole frame', true], [series(2), 'CPU', true], [series(3), 'GPU', true]])}) : ''}
-      ${card('lv-servers', `Servers you've seen on this shard${sh ? ` · shard health ${sh.health} (${healthLabel(sh.health)})` : ''}`, sh ? `From the ${sh.servers} server${sh.servers === 1 ? '' : 's'} you've been on in the last 2 hours, weighted by players on each. Servers you haven't visited can't be seen from your PC.` : cur && cur.telemetry && !cur.server ? 'Server names are only on the overlay: type r_displayinfo 3 in the game console (~) to list servers here.' : 'Servers appear here as you move between them.', {wide: true, body: '<div id="lv-servers"></div>'})}
+      ${card('lv-servers', `Servers you've seen on this shard${sh ? ` · shard health ${sh.health} (${healthLabel(sh.health)})` : ''}`, sh ? `From the ${sh.servers} server${sh.servers === 1 ? '' : 's'} you've been on in the last 2 hours, weighted by players on each. Servers you haven't visited can't be seen from your PC.` : cur && cur.telemetry && !cur.server ? 'Server names are only on the overlay. Type r_displayinfo 3 in the game console (~) and keep the game in front to list servers here.' : 'Servers appear here as you move between them.', {wide: true, body: '<div id="lv-servers"></div>'})}
       ${card('lv-hops', 'Where each server was used', 'Every stretch on one game server this session, with where you were.', {body: '<div id="lv-hops"></div>'})}
       <article class="card" id="card-lv-session"><h2>Session so far</h2>
         <div class="kv-list">

@@ -43,7 +43,7 @@ Server fps, player counts, ping, packet loss and which game server you're on are
 | Server fps, hitches, ping, packet loss, your fps, VRAM | exact | read from the screen |
 | CPU and GPU time per frame | yes | no |
 | Name of your game server, player counts, RAM, your position (Journey) | no | yes |
-| While the game is in the background | yes | no |
+| While the game is behind another window | yes, at the full rate | no |
 
 When both are on, telemetry's numbers are used and the overlay fills in the rest.
 
@@ -78,7 +78,7 @@ While Star Citizen runs and is the window in front, the app copies the overlay's
 - OCR splits numbers around the decimal point ("110. 9ms") and reads a 1 right after it as I ("30. Ins" is 30.1 ms); the app puts them back together. A ping read without its decimal is kept as a whole number until another look reads it fully, and a number followed by more decimals than a ping has is the bandwidth, not the ping. The server fps is only taken from its frame time when the two agree to the rounding.
 - Numbers that don't add up are dropped rather than shown: a server fps whose frame times disagree with it, a player count that jumps several-fold within minutes. A player count the app couldn't read is taken from the last reading that had it: within 2 minutes for your game server, 5 for the shard.
 - Where you were comes from the overlay's location line (a station, or open space near a Lagrange point) when it's readable, otherwise from the last place the game logged you opening an inventory, as long as you haven't changed game server since.
-- Reading pauses while the game is minimized or behind another window.
+- The overlay is only read while the game is in front; it pauses while the game is minimized or behind another window. Telemetry doesn't need the window and goes on.
 - The app keeps running in the background while the game is open, so a session is recorded even if you close the app window.
 - Each reading also keeps the game's memory use from the overlay: in RAM, reserved, and video memory (VRAM) in use out of what your graphics card has. Game.log only has RAM peaks, so VRAM figures start with version 0.3.0 and cover sessions with the overlay on. A memory figure that changes several-fold within 2 minutes is a misread and is dropped; a session's VRAM peak only counts a value another reading within 2 minutes backs up.
 - Readings are stored in `%LOCALAPPDATA%\StarCitizenInsights\overlay\` (one file per month).

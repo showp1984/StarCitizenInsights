@@ -9,7 +9,7 @@ const path = require('path');
 const {TelemetryClient, validPassphrase, STREAM} = require('../src/telemetry/client');
 const {decodeFrame, toReading} = require('../src/telemetry/frame');
 const {protect, unprotect} = require('../src/telemetry/secret');
-const {OverlayMonitor} = require('../src/overlay/monitor');
+const {OverlayMonitor, telemetryOnly} = require('../src/overlay/monitor');
 const {parseCapture} = require('../src/overlay/parse');
 const {int, place, actor, debug, frame, inGame, wire, game, PASS} = require('./mock-game');
 
@@ -149,6 +149,26 @@ test('telemetry alone makes a reading; the overlay alone works as before', (t) =
   assert.equal(plain.location, 'RR_P2_L4');
   assert.equal(plain.place, 'RR_P2_L4');
   assert.equal(plain.telemetry, undefined);
+});
+
+test('the status says telemetry goes on when only the overlay pauses', async (t) => {
+  const m = monitor(t);
+  m.proc = {};
+  const look = async (res) => {
+    m.ask = async () => res;
+    return m.readOverlay([]);
+  };
+  const game = {game: true, foreground: true, lines: []};
+  const behind = await look({...game, foreground: false});
+  const minimized = await look({...game, foreground: false, minimized: true});
+  const hidden = await look(game);
+  m.proc = null;
+  assert.match(behind.message, /^Overlay reading is paused while Star Citizen is in the background$/);
+  assert.match(telemetryOnly(behind), /^Reading telemetry while the game is in the background\. .*need it in front$/);
+  assert.match(telemetryOnly(minimized), /^Reading telemetry while the game is minimized\./);
+  assert.match(telemetryOnly(hidden), /^Reading the game's telemetry\. .*r_displayinfo 3/);
+  for (const x of [behind, minimized, hidden]) assert.doesNotMatch(telemetryOnly(x), /paused/i);
+  assert.equal(telemetryOnly({state: 'error', message: 'Overlay reading failed: timed out'}), "Reading the game's telemetry. Overlay reading failed: timed out");
 });
 
 test('fields telemetry has call for no second look at the overlay', async () => {
