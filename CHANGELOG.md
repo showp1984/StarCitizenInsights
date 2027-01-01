@@ -1,18 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+
+### New
 
 - **Game telemetry** (Star Citizen 5.0 and later): the Live tab can take server fps, hitches, ping, packet loss, your frame rate and VRAM straight from the game instead of reading them off the screen. Exact numbers, also while the game is in the background. Set it up on the Live tab with the passphrase from the game's options. The app only reads; it can't trigger game actions.
 - The overlay still supplies the game server's name, player counts, RAM and your position, and everything else when telemetry is off. With telemetry on, the overlay needs fewer extra looks. While the game is in the background only the overlay pauses, and the Live tab says which figures that affects.
 - **Crash recorder:** with telemetry on, the app keeps the last minute before a crash or freeze. The Stability tab shows VRAM, frame times, server fps and ping second by second, and lists what changed first. Recordings of sessions that end normally are deleted.
-- New Frame time chart: how long each frame takes, and how much of that the CPU and the GPU need.
-- Places the app had no name for show the game's own name once telemetry has seen them.
+- **Frame time chart** on the Live tab, with telemetry on: how long each frame takes, and how much of that the CPU and the GPU need.
 - **Nyx on the Journey map:** Nyx I (new in Star Citizen 5.0), Levski, the People's Service Stations, the QV Breaker stations, the Glaciem transit points and the gateways to Pyro and Stanton. Positions from the Star Citizen Wiki API.
 - **Pyro on the Journey map:** Pyro IV was 43 million km from where it is and now circles Pyro V, and four Lagrange points were off by 130,000 to 1.2 million km (Pyro I L1, II L1, III L1 and VI L1). New are Fuego, seven more stations and the gateways to Stanton and Nyx. Stations in Pyro have their names throughout the app.
-- Fixed: zooming in on the Journey map lost planets, stations and Lagrange points away from the middle (Pyro V, Nyx I, ArcCorp and others). The wheel now heads for what's under the pointer, and you no longer have to hit it exactly.
-- Fixed: coming back to the app from the game, the Live tab (and the Journey tab while it follows your session) showed old figures for up to 15 seconds. It now updates as soon as its window shows again.
-- Fixed: time on Nyx I counted as open space, because OCR reads the overlay's "nyx1" as "nyxl" (the same went for Pyro I). Earlier sessions show their stops on Nyx I now too.
-- Fixed: sessions could show a "Castra" star system, which isn't in the game. It's what the game's files call Nyx's gateway to Stanton. The gateways between Stanton and Nyx now have the names the game shows.
+- Places the app had no name for show the game's own name once telemetry has seen them.
+
+### Fixed
+
+- Coming back to the app from the game, the Live tab (and the Journey tab while it follows your session) showed old figures for up to 15 seconds. It now updates as soon as its window shows again.
+- Zooming in on the Journey map lost planets, stations and Lagrange points away from the middle (Pyro V, Nyx I, ArcCorp and others). The wheel now heads for what's under the pointer, and you no longer have to hit it exactly.
+- Time on Nyx I counted as open space, because OCR reads the overlay's "nyx1" as "nyxl" (the same went for Pyro I). Earlier sessions show their stops on Nyx I now too.
+- Sessions could show a "Castra" star system, which isn't in the game. It's what the game's files call Nyx's gateway to Stanton. The gateways between Stanton and Nyx now have the names the game shows.
 
 ## 0.3.3
 
