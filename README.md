@@ -119,7 +119,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 npm install
 npm start          # run from source and open the window (data in ./data)
 npm run scan       # parse all logs from the command line and print totals
-npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names, maps of Pyro and Nyx, the map's zoom
+npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names, maps of Pyro and Nyx, the map's zoom, refreshing the Live tab
 npm run build      # build dist/StarCitizenInsights.exe
 ```
 

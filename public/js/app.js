@@ -1,5 +1,6 @@
 import {prepare, filterSessions} from './model.js';
 import {fmt, hideTip} from './kit.js';
+import {keepFresh} from './refresh.js';
 import * as overview from './pages/overview.js';
 import * as stability from './pages/stability.js';
 import * as performance from './pages/performance.js';
@@ -64,8 +65,8 @@ function render() {
 
 // The Live tab follows the running session, and so does the Journey tab while it shows it (or, with no session
 // picked, as soon as one is being played).
-setInterval(async () => {
-  if (!state.data || document.hidden) return;
+keepFresh(async () => {
+  if (!state.data) return;
   // Don't redraw the Live tab away from under a passphrase being typed.
   const typing = $('#tm-pass');
   if (typing && (typing.value || document.activeElement === typing)) return;
