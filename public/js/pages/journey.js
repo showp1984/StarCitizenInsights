@@ -7,7 +7,7 @@ import {ms} from '../model.js';
 import {head} from './common.js';
 import {placeName, learnPlaceNames} from './overview.js';
 import {buildJourney, positionAt, bodyName} from '../journey-model.js';
-import {axes, zoom} from '../camera.js';
+import {axes, zoom, cutToView, globeInView} from '../camera.js';
 
 let starmap = null;
 // What you were looking at, kept across re-renders (the page redraws when the window resizes).
@@ -354,9 +354,20 @@ function makeMap(canvas, j) {
   };
   const line = (p, q) => {
     const s = segment(p, q);
-    if (!s) return;
-    ctx.moveTo(s[0][0], s[0][1]);
-    ctx.lineTo(s[1][0], s[1][1]);
+    const seen = s && cutToView(s[0], s[1], w, h);
+    if (!seen) return 0;
+    ctx.moveTo(seen.a[0], seen.a[1]);
+    ctx.lineTo(seen.b[0], seen.b[1]);
+    return seen.before;
+  };
+  // A line of its own with dashes, which stay where they'd be on the whole line when the map moves.
+  const dashed = (p, q, [on, off]) => {
+    ctx.setLineDash([on, off]);
+    ctx.beginPath();
+    ctx.lineDashOffset = line(p, q) % (on + off);
+    ctx.stroke();
+    ctx.lineDashOffset = 0;
+    ctx.setLineDash([]);
   };
   // Camera that shows these points: aimed at their middle, far enough back to see them all.
   const framing = (pts, minKm) => {
@@ -514,12 +525,8 @@ function makeMap(canvas, j) {
     // Things off the system's plane get a faint line down to it, so you can tell height from distance.
     const stem = (p) => {
       if (Math.abs(p[2] ?? 0) * pxPerKm < 3) return;
-      ctx.setLineDash([2, 4]);
       ctx.strokeStyle = col.grid;
-      ctx.beginPath();
-      line(p, [p[0], p[1], 0]);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      dashed(p, [p[0], p[1], 0], [2, 4]);
     };
 
     const diamond = (p) => {
@@ -626,12 +633,14 @@ function makeMap(canvas, j) {
       if (c.at - a.at > 10 * 60000) continue;
       const quantum = Math.hypot(c.d[0] - a.d[0], c.d[1] - a.d[1]) / Math.max(1, (c.at - a.at) / 1000) > 50;
       ctx.strokeStyle = timeColor(c.at);
-      ctx.setLineDash(quantum ? [6, 5] : []);
+      if (quantum) {
+        dashed(a.d, c.d, [6, 5]);
+        continue;
+      }
       ctx.beginPath();
       line(a.d, c.d);
       ctx.stroke();
     }
-    ctx.setLineDash([]);
     for (const r of pts) {
       const p = project(r.d);
       if (inView(p, 0)) hits.push({x: p[0], y: p[1], depth: p[2], r: 5, at: r.at, tip: () => [clock(r.t), [[null, 'Where', r.body ? bodyName(r.body, starmap) : `${view.system} system`], ...(r.server ? [[null, 'Server', r.server]] : [])]]});
@@ -709,11 +718,8 @@ function makeMap(canvas, j) {
     ctx.lineWidth = 1;
     ctx.beginPath();
     // Zoomed in, only the part in view (a whole globe of 0.1° lines would be millions of points).
-    const reach = Math.min(180, ((Math.max(w, h) / R) * 180) / Math.PI);
-    const snap = (v) => Math.round(v / step) * step;
-    const ext = reach >= 90 ? [[-180, -90 + 1e-6], [180, 90 - 1e-6]]
-      : [[snap(center[0] - reach * 1.5), Math.max(-90 + 1e-6, snap(center[1] - reach))], [snap(center[0] + reach * 1.5), Math.min(90 - 1e-6, snap(center[1] + reach))]];
-    path(d3.geoGraticule().extentMinor(ext).step([step, step]).precision(Math.min(2.5, step / 2))());
+    const inSight = globeInView(proj.invert, R, proj.translate(), w, h, step);
+    path(d3.geoGraticule().extent(inSight).step([step, step]).precision(Math.min(2.5, step / 2))());
     ctx.stroke();
     ctx.globalAlpha = 1;
     // Named places on the body.
@@ -735,6 +741,8 @@ function makeMap(canvas, j) {
     }
     // Your track over the ground; high above it (in orbit, at a station) drawn dashed.
     const pts = j.points.filter((r) => r.body === code && r.l);
+    // (Zoomed in, a line goes on far outside the map; only what's near it gets dashes.)
+    const trackPath = d3.geoPath(d3.geoOrthographic().scale(R).translate(proj.translate()).rotate(g.rotate).clipAngle(90).clipExtent([[-1000, -1000], [w + 1000, h + 1000]]), ctx);
     ctx.lineWidth = 2.2;
     ctx.lineCap = 'round';
     for (let i = 1; i < pts.length; i += 1) {
@@ -745,7 +753,7 @@ function makeMap(canvas, j) {
       ctx.strokeStyle = timeColor(c.at);
       ctx.setLineDash(high ? [5, 5] : []);
       ctx.beginPath();
-      path({type: 'LineString', coordinates: [lonLat(a.l), lonLat(c.l)]});
+      trackPath({type: 'LineString', coordinates: [lonLat(a.l), lonLat(c.l)]});
       ctx.stroke();
     }
     ctx.setLineDash([]);

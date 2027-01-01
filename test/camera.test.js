@@ -1,17 +1,18 @@
 'use strict';
-// Zooming the Journey map with the wheel (npm test).
+// The Journey map's camera: zooming with the wheel, and cutting lines at the edge (npm test).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
+const d3 = require('d3');
 
 const ROOT = path.join(__dirname, '..');
 const {systems} = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'data', 'starmap.json'), 'utf8'));
 const m = {exports: {}};
 new Function('module', 'exports', esbuild.buildSync({entryPoints: [path.join(ROOT, 'public', 'js', 'camera.js')], bundle: true, format: 'cjs', write: false}).outputFiles[0].text)(m, m.exports);
-const {zoom} = m.exports;
+const {zoom, cutToView, globeInView} = m.exports;
 
 // The map as on a small window, and one notch of the wheel.
 const [W, H] = [592, 367];
@@ -111,4 +112,70 @@ test('zooming out keeps the spot under the pointer, and undoes zooming in', () =
   const near = {...cam, ...zoom(cam, F, 80, -40, 0.5, [])};
   const back = zoom(near, F, 80, -40, 2, []);
   assert.ok(Math.abs(back.dist - 1000) < 1e-6 && back.t.every((v, i) => Math.abs(v - cam.t[i]) < 1e-6));
+});
+
+test('a line is cut at the edge of the map, and what shows stays the same', () => {
+  const inside = ([x, y], m) => x >= -m && x <= W + m && y >= -m && y <= H + m;
+  // Lines of every length and direction, through and past the map; the same ones every time.
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let [cut, missed] = [0, 0];
+  for (let i = 0; i < 4000; i += 1) {
+    const point = () => { const far = 10 ** (1 + random() * 8); return [W / 2 + (random() - 0.5) * far, H / 2 + (random() - 0.5) * far]; };
+    const [a, b] = [point(), point()];
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const r = cutToView(a, b, W, H);
+    // Does it show at all? Where it comes nearest to the middle, and where it crosses the edges.
+    const t = [0, 1, ...[0, W].map((x) => (x - a[0]) / (b[0] - a[0])), ...[0, H].map((y) => (y - a[1]) / (b[1] - a[1]))].filter((v) => v >= 0 && v <= 1);
+    const shows = t.some((v) => inside([a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v], 1e-3));
+    if (!r) {
+      missed += 1;
+      assert.ok(!shows, `${a} to ${b} shows`);
+      continue;
+    }
+    const length = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
+    assert.ok(inside(r.a, 21) && inside(r.b, 21), 'ends near the map');
+    assert.ok(length <= Math.hypot(W + 40, H + 40) + 1);
+    if (length < long - 1) cut += 1;
+    // Still on the line, with the dashes where they were.
+    const on = (p) => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / long;
+    assert.ok(on(r.a) < 1e-3 && on(r.b) < 1e-3);
+    assert.ok(Math.abs(Math.hypot(r.a[0] - a[0], r.a[1] - a[1]) - r.before) < 1e-3);
+  }
+  assert.ok(cut > 500 && missed > 500, `${cut} cut, ${missed} missed`);
+  assert.deepEqual(cutToView([10, 10], [50, 40], W, H), {a: [10, 10], b: [50, 40], before: 0});
+  assert.equal(cutToView([-500, 50], [-500, 90], W, H), null);
+  assert.deepEqual(cutToView([30, -1e9], [30, 1e9], W, H).a, [30, -20]);
+});
+
+test('a globe\'s grid covers all of it that shows, and not much more when zoomed in', () => {
+  let seed = 11;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const views = [];
+  for (const k of [1, 2, 5, 20, 100, 400]) {
+    for (let i = 0; i < 60; i += 1) {
+      // Every third one near a pole, and some moved off the middle, up to the globe's edge.
+      const lat = i % 3 ? (random() - 0.5) * 180 : 88 + random() * 2;
+      const R = Math.min(W, H) * 0.4 * k;
+      const away = i % 2 ? random() * R : 0;
+      const turn = random() * 2 * Math.PI;
+      views.push({k, R, rotate: [(random() - 0.5) * 360, -lat], mid: [W / 2 + away * Math.cos(turn), H / 2 + away * Math.sin(turn)]});
+    }
+  }
+  for (const v of views) {
+    const proj = d3.geoOrthographic().scale(v.R).translate(v.mid).rotate(v.rotate).clipAngle(90);
+    const step = [30, 15, 10, 5, 2, 1, 0.5, 0.2, 0.1].find((d) => (v.R * d * Math.PI) / 180 < 140) || 0.1;
+    const [[west, south], [east, north]] = globeInView(proj.invert, v.R, v.mid, W, H, step);
+    for (let n = 0; n < 200; n += 1) {
+      const p = [random() * W, random() * H];
+      if (Math.hypot(p[0] - v.mid[0], p[1] - v.mid[1]) > v.R * (1 - 1e-6)) continue;
+      const [lon, lat] = proj.invert(p);
+      const inside = [-360, 0, 360].some((turn) => lon + turn >= west - 1e-6 && lon + turn <= east + 1e-6);
+      assert.ok(inside && lat >= south - 2e-6 && lat <= north + 2e-6, `zoom ${v.k}, ${JSON.stringify(v.rotate)}: ${lon}, ${lat} outside ${[west, east, south, north]}`);
+    }
+    // How many lines that makes: the whole globe would have 5,400 at the finest step.
+    const lines = (east - west) / step + (north - south) / step;
+    const pole = Math.abs(v.rotate[1]) > 75;
+    if (v.k === 400 && !pole && v.mid[0] === W / 2) assert.ok(lines < 120, `${lines} lines`);
+  }
 });

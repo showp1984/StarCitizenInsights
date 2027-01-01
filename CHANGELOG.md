@@ -5,6 +5,8 @@
 ### Fixed
 
 - Spikes in the Players and Memory charts that never happened: a wrong digit could turn 551 players into 931, and the reserved memory could be taken for the memory in RAM. Player counts and memory are now checked against the readings before and after them. Earlier sessions are put right too.
+- The Journey map took up to several seconds per frame when zoomed in on a session with many quantum trips. The browser was working out every dash of lines that run millions of km past the edge. Long trips are also dashed at every zoom now; some turned solid.
+- The same for a planet or moon as a globe: zoomed in, its grid was drawn all the way around, and up close the map could stay empty.
 
 ## 0.4.0
 

@@ -56,3 +56,55 @@ export function zoom(cam, f, mx, my, scale, things) {
     dist,
   };
 }
+
+// The part of the line from a to b (px) that's in a w x h view, with `margin` px around it: {a, b, before}, where
+// `before` is how many px were cut off ahead of it, or null when it misses the view. Zoomed in, a quantum trip runs
+// for millions of km past the edge, and the browser works out every dash on the way.
+export function cutToView(a, b, w, h, margin = 20) {
+  const d = [b[0] - a[0], b[1] - a[1]];
+  let [from, to] = [0, 1];
+  for (const [k, size] of [[0, w], [1, h]]) {
+    if (!d[k]) {
+      if (a[k] < -margin || a[k] > size + margin) return null;
+      continue;
+    }
+    const t = [(-margin - a[k]) / d[k], (size + margin - a[k]) / d[k]];
+    from = Math.max(from, Math.min(...t));
+    to = Math.min(to, Math.max(...t));
+  }
+  if (from > to) return null;
+  const at = (t) => [a[0] + d[0] * t, a[1] + d[1] * t];
+  return {a: from ? at(from) : a, b: to < 1 ? at(to) : b, before: from * Math.hypot(...d)};
+}
+
+// The part of a globe that's in view, as [[west, south], [east, north]] in degrees and a little larger than it is, for
+// drawing its grid. `R` is the globe's radius in px, `mid` its middle on the w x h map, and `invert` gives the
+// [longitude, latitude] shown at a spot on the map.
+const WHOLE = [[-180, -90 + 1e-6], [180, 90 - 1e-6]];
+export function globeInView(invert, R, mid, w, h, step) {
+  const rad = Math.PI / 180;
+  // The place at a spot, or the nearest one on the globe's rim.
+  const place = (x, y) => {
+    const [dx, dy] = [x - mid[0], y - mid[1]];
+    const keep = Math.min(1, (R * (1 - 1e-9)) / (Math.hypot(dx, dy) || 1));
+    return invert([mid[0] + dx * keep, mid[1] + dy * keep]);
+  };
+  const at = place(w / 2, h / 2);
+  let reach = 0;
+  for (let i = 0; i <= 8; i += 1) {
+    for (let k = 0; k <= 8; k += 1) {
+      const p = place((w * i) / 8, (h * k) / 8);
+      const half = Math.sin(((p[1] - at[1]) * rad) / 2) ** 2 + Math.cos(p[1] * rad) * Math.cos(at[1] * rad) * Math.sin(((p[0] - at[0]) * rad) / 2) ** 2;
+      reach = Math.max(reach, (2 * Math.asin(Math.min(1, Math.sqrt(half)))) / rad);
+    }
+  }
+  reach = reach * 1.1 + step;
+  if (!(reach < 80)) return WHOLE;
+  const down = (v) => Math.floor(v / step) * step;
+  const up = (v) => Math.ceil(v / step) * step;
+  const [south, north] = [Math.max(WHOLE[0][1], down(at[1] - reach)), Math.min(WHOLE[1][1], up(at[1] + reach))];
+  // Around a pole every meridian is in view.
+  if (Math.abs(at[1]) + reach > 89) return [[-180, south], [180, north]];
+  const side = Math.asin(Math.sin(reach * rad) / Math.cos(at[1] * rad)) / rad;
+  return [[down(at[0] - side), south], [up(at[0] + side), north]];
+}
