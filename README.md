@@ -119,7 +119,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 npm install
 npm start          # run from source and open the window (data in ./data)
 npm run scan       # parse all logs from the command line and print totals
-npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names, maps of Pyro and Nyx, the map's zoom and lines, misread numbers and positions, refreshing the Live tab
+npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names, maps of Pyro and Nyx, the map's zoom and lines, misread numbers and positions, refreshing the Live tab, replacing an older version
 npm run build      # build dist/StarCitizenInsights.exe
 ```
 
@@ -134,7 +134,7 @@ On your own PC you can also start from source with `Star Citizen Insights.vbs` (
 - `src/parse-log.js`: turns one `Game.log` into a session record.
 - `src/scan.js`: finds logs, parses new or changed ones in parallel, caches results.
 - `src/locate.js`: finds the install folder (launcher log, common folders on every drive).
-- `src/server.js`: local web server, folder picker and the app window launcher.
+- `src/server.js`: local web server, folder picker and the app window launcher; `src/takeover.js` ends an older version that is still open.
 - `public/`: the app UI (vanilla JS modules plus d3).
 - `src/telemetry/`: `client.js` listens to the game's telemetry service, `frame.js` decodes the fields the app uses, `recorder.js` keeps the last minute before a crash, `secret.js` encrypts the passphrase.
 - `src/live.js`: follows the Game.log of the session being played.

@@ -223,7 +223,14 @@ window.addEventListener('resize', () => {
 });
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { render.keepScroll = true; render(); });
 // Tell the server a window is still open so it can shut itself down after the last one closes.
-setInterval(() => fetch('/api/ping').catch(() => {}), 20000);
+// A newer version may have taken this one's place (src/takeover.js); then the page loads again to match it.
+let version = null;
+setInterval(async () => {
+  const pong = await fetch('/api/ping').then((r) => r.json()).catch(() => null);
+  if (!pong || !pong.version) return;
+  if (version && version !== pong.version) location.reload();
+  version = pong.version;
+}, 20000);
 
 readHash();
 (async () => {

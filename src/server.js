@@ -19,6 +19,7 @@ const {withoutMisreads} = require('./overlay/misreads');
 const {TelemetryClient, validPassphrase} = require('./telemetry/client');
 const {protect, unprotect} = require('./telemetry/secret');
 const {CrashRecorder} = require('./telemetry/recorder');
+const {takeOver} = require('./takeover');
 
 const {version: VERSION} = require('../package.json');
 const IS_EXE = sea.isSea();
@@ -311,7 +312,7 @@ const server = http.createServer(async (req, res) => {
   lastPing = Date.now();
 
   if (p === '/api/status') return sendJson(res, req, {...state, root, notFound: !root, sessions: sessions.length, version: VERSION, dataDir: DATA_DIR});
-  if (p === '/api/ping') return sendJson(res, req, {ok: true});
+  if (p === '/api/ping') return sendJson(res, req, {ok: true, version: VERSION});
   if (p === '/api/data') {
     const pl = payload();
     if (/gzip/.test(req.headers['accept-encoding'] || '')) {
@@ -412,8 +413,15 @@ function openWindow() {
   }
 }
 
-server.on('error', (err) => {
+let replaced = false;
+server.on('error', async (err) => {
   if (err.code === 'EADDRINUSE') {
+    if (IS_EXE && !replaced && (await takeOver(port, VERSION))) {
+      replaced = true;
+      console.log('Took the place of an older version');
+      server.listen(port, '127.0.0.1');
+      return;
+    }
     // Already running: just bring up a window.
     if (openOnStart) openWindow();
     console.log(`Star Citizen Insights is already running at ${url}`);
