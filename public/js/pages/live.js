@@ -43,6 +43,8 @@ function telemetryRow(t) {
     </div>`;
 }
 
+const WHY_MISSED = {background: 'not read: game in the background', minimized: 'not read: game minimized', hidden: 'not on screen', off: 'reading it is switched off'};
+
 export async function render(root, {state}) {
   let data;
   try {
@@ -80,6 +82,10 @@ export async function render(root, {state}) {
   const worldLoad = session ? session.loads.find((l) => l.dest !== 'Main menu') : null;
 
   const timeline = mine.length ? mine : readings;
+  // Readings from telemetry alone: player counts and RAM are only on the overlay. Up to 0.4.1 they didn't say why.
+  const missed = (r) => r.telemetry && r.cpuMs == null;
+  const gapNote = (what) => (timeline.some(missed) ? ` ${what} only on the overlay, so the lines stop while it can't be read: the game minimized or behind another window, or the overlay hidden.` : '');
+  const gapTip = (r) => (missed(r) ? [[null, 'Overlay', WHY_MISSED[r.noOverlay] || 'not read']] : []);
 
   let statusText = overlay.message;
   if (overlay.state === 'reading' && latest) statusText = `${overlay.message} · every ${overlay.settings.intervalSec} s · last reading ${ago(latest.t, now)}`;
@@ -132,9 +138,9 @@ export async function render(root, {state}) {
     </div>
     <div class="grid">
       ${card('lv-fps', 'Server fps', 'This session. The dashed line is the lowest fps in each reading.', {wide: true})}
-      ${card('lv-players', 'Players', 'On your server and on the whole shard.', {})}
+      ${card('lv-players', 'Players', `On your server and on the whole shard.${gapNote('The counts are')}`, {})}
       ${card('lv-net', 'Ping', 'Your connection to the server.', {})}
-      ${card('lv-memory', 'Memory', 'The game in RAM and reserved, and video memory (VRAM) in use on your graphics card.', {legend: legend([[series(3), 'In RAM', true], [series(2), 'Reserved', true], [series(0), 'VRAM', true]])})}
+      ${card('lv-memory', 'Memory', `The game in RAM and reserved, and video memory (VRAM) in use on your graphics card.${gapNote('RAM and reserved memory are')}`, {legend: legend([[series(3), 'In RAM', true], [series(2), 'Reserved', true], [series(0), 'VRAM', true]])})}
       ${timeline.some((r) => r.frameMs != null) ? card('lv-frame', 'Frame time', 'How long each of your frames takes, and how much of it the game\'s main thread (CPU) and the graphics card (GPU) need. Whichever is closer to the whole frame is holding your fps back.', {legend: legend([[series(0), 'Whole frame', true], [series(2), 'CPU', true], [series(3), 'GPU', true]])}) : ''}
       ${card('lv-servers', `Servers you've seen on this shard${sh ? ` · shard health ${sh.health} (${healthLabel(sh.health)})` : ''}`, sh ? `From the ${sh.servers} server${sh.servers === 1 ? '' : 's'} you've been on in the last 2 hours, weighted by players on each. Servers you haven't visited can't be seen from your PC.` : cur && cur.telemetry && !cur.server ? 'Server names are only on the overlay. Type r_displayinfo 3 in the game console (~) and keep the game in front to list servers here.' : 'Servers appear here as you move between them.', {wide: true, body: '<div id="lv-servers"></div>'})}
       ${card('lv-hops', 'Where each server was used', 'Every stretch on one game server this session, with where you were.', {body: '<div id="lv-hops"></div>'})}
@@ -183,7 +189,8 @@ export async function render(root, {state}) {
   draw(root, 'lv-players', 210, (ctx) => {
     if (cats.length < 2 || !timeline.some((r) => r.playersShard != null || r.playersServer != null)) return false;
     lines(ctx, {cats, xLabel: clock, yFmt: fmt.int, yMin: 0, tipHead: clock,
-      series: [{name: 'Shard', color: series(1), get: (t) => byT.get(t).playersShard}, {name: 'Your server', color: series(0), get: (t) => byT.get(t).playersServer}]});
+      series: [{name: 'Shard', color: series(1), get: (t) => byT.get(t).playersShard}, {name: 'Your server', color: series(0), get: (t) => byT.get(t).playersServer}],
+      tipExtra: (t) => gapTip(byT.get(t))});
   }, 'Player counts show up after two overlay readings.');
   draw(root, 'lv-net', 210, (ctx) => {
     if (cats.length < 2) return false;
@@ -196,7 +203,7 @@ export async function render(root, {state}) {
     if (cats.length < 2 || !timeline.some((r) => r.vramMB != null || r.wsMB != null)) return false;
     lines(ctx, {cats, xLabel: clock, yFmt: (v) => `${fmt.dec(v, v > 0 && v < 10 ? 1 : 0)} GB`, yMin: 0, tipHead: clock,
       series: [{name: 'In RAM', color: series(3), get: (t) => gb(byT.get(t).wsMB)}, {name: 'Reserved', color: series(2), get: (t) => gb(byT.get(t).commitMB)}, {name: 'VRAM', color: series(0), get: (t) => gb(byT.get(t).vramMB)}],
-      tipExtra: (t) => (byT.get(t).vramTotalMB ? [[null, 'VRAM on the card', `${fmt.dec(byT.get(t).vramTotalMB / 1024, 0)} GB`]] : [])});
+      tipExtra: (t) => [...(byT.get(t).vramTotalMB ? [[null, 'VRAM on the card', `${fmt.dec(byT.get(t).vramTotalMB / 1024, 0)} GB`]] : []), ...gapTip(byT.get(t))]});
   }, 'Memory shows up after two readings.');
 
   draw(root, 'lv-frame', 210, (ctx) => {

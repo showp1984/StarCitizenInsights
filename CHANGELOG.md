@@ -7,6 +7,11 @@
 - Trips on the Journey map that never happened, such as from Nyx I to a gateway and back within seconds. A lost minus sign, a wrong digit or a missing number moved you millions of km, and the same mistake twice in a row counted as confirmed. Positions are now judged over the whole session: misread ones are put right where the readings around them allow it, and left out otherwise. Earlier sessions are put right too.
 - The Journey map stuttered while the game was running. It draws far fewer lines now, and the page no longer refreshes while you move the map.
 - Opening a new version while an older one was still open only brought up another window of the old one. The new version now takes its place.
+- The Memory chart left out the first value of a session, when the game is still loading and uses little memory (since 0.4.1).
+
+### Changed
+
+- The Players and Memory charts say why their lines stop: player counts and RAM are only on the overlay, which can't be read while the game is minimized, in the background or has the overlay hidden.
 
 ## 0.4.1
 

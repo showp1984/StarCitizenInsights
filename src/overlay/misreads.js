@@ -42,6 +42,8 @@ function isMisread(list, at, i, k) {
   const before = side(-1);
   const after = side(1);
   if (!before.length && !after.length) return false;
+  // A session's first memory figure is low: the game is still loading.
+  if (!steady && !before.length) return false;
   const agrees = (v) => v != null && Math.abs(v - r[k]) <= room(v);
   if (!steady && (agrees(before[0]) || agrees(after[0]))) return false;
   // With one side only (the newest reading, or a session's first) the value is held back while it stands apart from

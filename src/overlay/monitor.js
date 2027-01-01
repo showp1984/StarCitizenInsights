@@ -268,7 +268,8 @@ class OverlayMonitor {
   }
 
   // Puts a reading together from the overlay (`parsed`), telemetry (`live`), or both, and saves it.
-  record(t, parsed, live, cpuMs) {
+  // `why` says what kept the overlay from being read.
+  record(t, parsed, live, cpuMs, why) {
     const ctx = this.getContext() || {};
     const reading = {
       t,
@@ -279,6 +280,7 @@ class OverlayMonitor {
       env: ctx.env || null,
     };
     if (cpuMs != null) reading.cpuMs = cpuMs;
+    if (!parsed) reading.noOverlay = why || 'error';
     delete reading.ok;
     // These checks catch misread digits; telemetry's exact numbers go in after them.
     fixWithPrevious(reading, this.readings);
@@ -332,7 +334,7 @@ class OverlayMonitor {
         if (!enabled) return this.setStatus('paused', 'Waiting for server figures from telemetry. Overlay reading is switched off');
         return this.setStatus(look.state, look.message);
       }
-      const reading = this.record(new Date().toISOString().slice(0, 19), look.parsed, live, look.cpuMs);
+      const reading = this.record(new Date().toISOString().slice(0, 19), look.parsed, live, look.cpuMs, look.why);
       const missing = KEY_FIELDS.filter((k) => reading[k] == null);
       if (look.parsed && missing.length && this.getSettings().debug) await this.keepForDiagnosis(reading, look.lines, missing);
       if (!look.parsed) return this.setStatus('reading', telemetryOnly(look));

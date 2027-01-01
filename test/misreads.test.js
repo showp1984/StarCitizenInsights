@@ -35,6 +35,11 @@ test('real changes stay', () => {
   // Memory falls and fills up again on a loading screen.
   const loading = [27023, 27044, 27044, 11264, 13353, 15759, 15892, 16005];
   assert.deepEqual(cleaned('wsMB', loading), loading);
+  // So does a session's start, from little.
+  const start = [8929, 16978, 22446, 22538, 22600, 23613];
+  assert.deepEqual(cleaned('wsMB', start), start);
+  const reserved = [18627, 27730, 38625, 39516, 39301, 39619];
+  assert.deepEqual(cleaned('commitMB', reserved), reserved);
   const minimized = [21000, 21010, 21020, 5100, 5300, 5450, 21030, 21040, 21050];
   assert.deepEqual(cleaned('wsMB', minimized), minimized);
 });
