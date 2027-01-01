@@ -9,6 +9,7 @@
 - Places the app had no name for show the game's own name once telemetry has seen them.
 - **Nyx on the Journey map:** Nyx I (new in Star Citizen 5.0), Levski, the People's Service Stations, the QV Breaker stations, the Glaciem transit points and the gateways to Pyro and Stanton. Positions from the Star Citizen Wiki API.
 - **Pyro on the Journey map:** Pyro IV was 43 million km from where it is and now circles Pyro V, and four Lagrange points were off by 130,000 to 1.2 million km (Pyro I L1, II L1, III L1 and VI L1). New are Fuego, seven more stations and the gateways to Stanton and Nyx. Stations in Pyro have their names throughout the app.
+- Fixed: zooming in on the Journey map lost planets, stations and Lagrange points away from the middle (Pyro V, Nyx I, ArcCorp and others). The wheel now heads for what's under the pointer, and you no longer have to hit it exactly.
 - Fixed: time on Nyx I counted as open space, because OCR reads the overlay's "nyx1" as "nyxl" (the same went for Pyro I). Earlier sessions show their stops on Nyx I now too.
 - Fixed: sessions could show a "Castra" star system, which isn't in the game. It's what the game's files call Nyx's gateway to Stanton. The gateways between Stanton and Nyx now have the names the game shows.
 

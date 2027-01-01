@@ -7,6 +7,7 @@ import {ms} from '../model.js';
 import {head} from './common.js';
 import {placeName, learnPlaceNames} from './overview.js';
 import {buildJourney, positionAt, bodyName} from '../journey-model.js';
+import {axes, zoom} from '../camera.js';
 
 let starmap = null;
 // What you were looking at, kept across re-renders (the page redraws when the window resizes).
@@ -357,9 +358,6 @@ function makeMap(canvas, j) {
     ctx.moveTo(s[0][0], s[0][1]);
     ctx.lineTo(s[1][0], s[1][1]);
   };
-  // Camera axes in the world, for moving the target.
-  const axes = () => ({right: [B.cy, B.sy, 0], up: [-B.sy * B.sp, B.cy * B.sp, B.cp]});
-
   // Camera that shows these points: aimed at their middle, far enough back to see them all.
   const framing = (pts, minKm) => {
     const lo = [0, 1, 2].map((k) => Math.min(...pts.map((p) => p[k] ?? 0)));
@@ -540,7 +538,7 @@ function makeMap(canvas, j) {
       const planet = planets.find((b) => l.code.startsWith(`${b.code}_`));
       const pp = planet && project(xyz(planet));
       if (!pp || Math.hypot(p[0] - pp[0], p[1] - pp[1]) > 70) queue(5, l.station ? `${l.name} · ${l.station}` : l.name, p[0] + 6, p[1] + 4, {color: col.faint, size: 10.5});
-      hits.push({x: p[0], y: p[1], r: 7, tip: () => [l.name, [[null, 'Lagrange point', l.planet || ''], ...(l.station ? [[null, 'Station', l.station]] : []), ...(l.approx && !(fixed && fixed.fitted) ? [[null, 'Position', 'approximate']] : [])]]});
+      hits.push({x: p[0], y: p[1], depth: p[2], r: 7, tip: () => [l.name, [[null, 'Lagrange point', l.planet || ''], ...(l.station ? [[null, 'Station', l.station]] : []), ...(l.approx && !(fixed && fixed.fitted) ? [[null, 'Position', 'approximate']] : [])]]});
     }
 
     // Stations away from planets. One you stopped at has the stop's label.
@@ -549,7 +547,7 @@ function makeMap(canvas, j) {
       if (!inView(p, 20)) continue;
       diamond(p);
       if (!j.stops.some((x) => x.system === view.system && x.pos && Math.hypot(x.pos[0] - st.x, x.pos[1] - st.y) < 100)) queue(5, st.name, p[0] + 6, p[1] + 4, {color: col.faint, size: 10.5});
-      hits.push({x: p[0], y: p[1], r: 7, tip: () => [st.name, [[null, 'Station', '']]]});
+      hits.push({x: p[0], y: p[1], depth: p[2], r: 7, tip: () => [st.name, [[null, 'Station', '']]]});
     }
 
     // Jump points: the map data's, and those your readings found that it doesn't have.
@@ -566,7 +564,7 @@ function makeMap(canvas, j) {
       ctx.arc(p[0], p[1], 5, 0, 2 * Math.PI);
       ctx.stroke();
       queue(3, `To ${jp.to}`, p[0] + 8, p[1] + 4);
-      hits.push({x: p[0], y: p[1], r: 8, tip: () => [jp.name, [[null, 'Jump point to', jp.to], ...(jp.station ? [[null, 'Station', jp.station]] : [])]]});
+      hits.push({x: p[0], y: p[1], depth: p[2], r: 8, tip: () => [jp.name, [[null, 'Jump point to', jp.to], ...(jp.station ? [[null, 'Station', jp.station]] : [])]]});
     }
 
     // The star, planets and moons, farthest first so nearer ones cover them; to scale once you're close enough,
@@ -587,7 +585,7 @@ function makeMap(canvas, j) {
         ctx.arc(p[0], p[1], Math.max(5, r), 0, 2 * Math.PI);
         ctx.fill();
         queue(1, b.name, p[0] + Math.max(9, r * 0.72), p[1] + 4, {color: col.star});
-        hits.push({x: p[0], y: p[1], r: Math.max(8, r), tip: () => [b.name, [[null, 'Star', '']]]});
+        hits.push({x: p[0], y: p[1], depth: p[2], r: Math.max(8, r), km: b.r, size: 5, layer: 1, tip: () => [b.name, [[null, 'Star', '']]]});
         continue;
       }
       ctx.fillStyle = col.panel2;
@@ -614,7 +612,7 @@ function makeMap(canvas, j) {
       }
       if (!b.parent || fromParent > 30 || r > 10) queue(b.parent ? 4 : 2, b.name, p[0] + Math.max(6, r * 0.72) + 3, p[1] + Math.max(4, r * 0.72) + 4, {color: col.fg, weight: b.type === 'planet' ? 600 : 400});
       const hasTrack = j.points.some((x) => x.body === b.code && x.l);
-      hits.push({x: p[0], y: p[1], r: Math.max(7, r), body: hasTrack ? b.code : null, tip: () => [b.name, [[null, b.type === 'planet' ? 'Planet' : 'Moon', ''], [null, 'Radius', kmText(b.r)], ...(hasTrack ? [[null, 'Double-click', 'globe view']] : [])]]});
+      hits.push({x: p[0], y: p[1], depth: p[2], r: Math.max(7, r), km: b.r, size: b.type === 'planet' ? 4.5 : 3, layer: 1, body: hasTrack ? b.code : null, tip: () => [b.name, [[null, b.type === 'planet' ? 'Planet' : 'Moon', ''], [null, 'Radius', kmText(b.r)], ...(hasTrack ? [[null, 'Double-click', 'globe view']] : [])]]});
       if (hasTrack && r > Math.min(w, h) * 0.08 && Math.hypot(p[0] - w / 2, p[1] - h / 2) < r + Math.min(w, h) / 3) view.globeOffer = b.code;
     }
 
@@ -636,7 +634,7 @@ function makeMap(canvas, j) {
     ctx.setLineDash([]);
     for (const r of pts) {
       const p = project(r.d);
-      if (inView(p, 0)) hits.push({x: p[0], y: p[1], r: 5, at: r.at, tip: () => [clock(r.t), [[null, 'Where', r.body ? bodyName(r.body, starmap) : `${view.system} system`], ...(r.server ? [[null, 'Server', r.server]] : [])]]});
+      if (inView(p, 0)) hits.push({x: p[0], y: p[1], depth: p[2], r: 5, at: r.at, tip: () => [clock(r.t), [[null, 'Where', r.body ? bodyName(r.body, starmap) : `${view.system} system`], ...(r.server ? [[null, 'Server', r.server]] : [])]]});
     }
     // Stops.
     j.stops.forEach((st) => {
@@ -653,7 +651,7 @@ function makeMap(canvas, j) {
       ctx.fill();
       ctx.stroke();
       queue(0, st.name, p[0] + rr + 4, p[1] - rr - 2, {color: col.fg, size: 12, weight: 600});
-      hits.unshift({x: p[0], y: p[1], r: rr + 4, at: st.startAt, tip: () => [st.name, [[null, 'From', clock(st.start)], [null, 'To', clock(st.end)], [null, 'Stayed', span(st.minutes)]]]});
+      hits.unshift({x: p[0], y: p[1], depth: p[2], r: rr + 4, size: rr, layer: 2, at: st.startAt, tip: () => [st.name, [[null, 'From', clock(st.start)], [null, 'To', clock(st.end)], [null, 'Stayed', span(st.minutes)]]]});
     });
     drawNow((r) => (r.system === view.system && r.d ? project(r.d) : null));
     flush();
@@ -829,8 +827,7 @@ function makeMap(canvas, j) {
       view.cam.yaw -= dx * 0.006;
       view.cam.pitch = Math.max(-Math.PI / 2 + 0.02, Math.min(Math.PI / 2, view.cam.pitch + dy * 0.006));
     } else {
-      basis();
-      const {right, up} = axes();
+      const {right, up} = axes(view.cam);
       const k = view.cam.dist / f;
       view.cam.t = view.cam.t.map((v, i) => v - right[i] * dx * k + up[i] * dy * k);
     }
@@ -865,18 +862,10 @@ function makeMap(canvas, j) {
       view.globe.k = Math.max(1, Math.min(400, view.globe.k * 2 ** -step));
       return draw();
     }
-    // Towards the pointer: the spot under it stays put.
+    // Towards what's under the pointer.
     const r = canvas.getBoundingClientRect();
-    const mx = e.clientX - r.left - w / 2;
-    const my = e.clientY - r.top - h / 2;
-    basis();
-    const {right, up} = axes();
-    const k = view.cam.dist / f;
-    const under = view.cam.t.map((v, i) => v + right[i] * mx * k - up[i] * my * k);
-    const dist = Math.max(0.2, Math.min(5e9, view.cam.dist * 2 ** step));
-    const keep = dist / view.cam.dist;
-    view.cam.t = under.map((v, i) => v - (v - view.cam.t[i]) * keep);
-    view.cam.dist = dist;
+    const things = hits.map((o) => ({mx: o.x - w / 2, my: o.y - h / 2, r: o.r, depth: o.depth, km: o.km, size: o.size, layer: o.layer}));
+    Object.assign(view.cam, zoom(view.cam, f, e.clientX - r.left - w / 2, e.clientY - r.top - h / 2, 2 ** step, things));
     draw();
   }, {passive: false});
 
