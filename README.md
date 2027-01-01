@@ -119,7 +119,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 npm install
 npm start          # run from source and open the window (data in ./data)
 npm run scan       # parse all logs from the command line and print totals
-npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names, maps of Pyro and Nyx, the map's zoom and lines, misread numbers, refreshing the Live tab
+npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names, maps of Pyro and Nyx, the map's zoom and lines, misread numbers and positions, refreshing the Live tab
 npm run build      # build dist/StarCitizenInsights.exe
 ```
 
@@ -139,7 +139,7 @@ On your own PC you can also start from source with `Star Citizen Insights.vbs` (
 - `src/telemetry/`: `client.js` listens to the game's telemetry service, `frame.js` decodes the fields the app uses, `recorder.js` keeps the last minute before a crash, `secret.js` encrypts the passphrase.
 - `src/live.js`: follows the Game.log of the session being played.
 - `src/overlay/`: `reader.ps1` captures the overlay corner and runs Windows OCR, `parse.js` turns its text into numbers, `monitor.js` reads on a schedule and stores readings, `misreads.js` leaves out numbers that don't fit the readings around them.
-- `public/js/journey-model.js` turns positions into a cleaned track, stops and trips; `public/js/pages/journey.js` draws the map, and `public/js/camera.js` has its zoom and works out what's in view. `public/data/starmap.json` is the map's data, built by `scripts/make-starmap.js` from starnav's `objContainers.json` and `pois.json`, and then `scripts/add-wiki-map.js` from the wiki's positions.
+- `public/js/positions.js` decides which positions were read right, `public/js/journey-model.js` turns them into a track, stops and trips; `public/js/pages/journey.js` draws the map, and `public/js/camera.js` has its zoom and works out what's in view. `public/data/starmap.json` is the map's data, built by `scripts/make-starmap.js` from starnav's `objContainers.json` and `pois.json`, and then `scripts/add-wiki-map.js` from the wiki's positions.
 - `scripts/build-exe.js`: builds the .exe. `scripts/make-icon.js` regenerates `public/app.ico`.
 - `scripts/ocr-file.js`: runs the overlay reader and parser on screenshots (`node scripts/ocr-file.js 720 320 3 0 shot.jpg`). `scripts/bench-overlay.js` times the reader.
 - `prototype/` (local only, not published): the first Python analysis scripts and an earlier one-page dashboard.

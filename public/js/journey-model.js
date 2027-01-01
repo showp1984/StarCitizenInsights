@@ -2,59 +2,13 @@
 // star system, the stops you made and the trips between them. Distances are in km.
 
 import {ms, median} from './model.js';
+import {trust} from './positions.js';
 
 // A height the OCR couldn't read is left out rather than taken as 0.
 const dz = (a, b) => (a[2] == null || b[2] == null ? 0 : a[2] - b[2]);
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], dz(a, b));
 const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], dz(a, b)];
 const len2 = (v) => Math.hypot(v[0], v[1]);
-
-// Two readings agree when the distance between them could have been covered in the time between them by anything
-// but quantum travel (ships top out around 1.5 km/s), plus some slack for the last digits.
-const near = (a, b, dtSec) => dist(a, b) <= 30 + 2.5 * dtSec;
-// During quantum travel you move in a straight line: a reading between two good ones lies on the line between them.
-function onLine(c, a, b) {
-  const ab = sub(b, a);
-  const l2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
-  if (!l2) return false;
-  const ac = sub(c, a);
-  const u = (ac[0] * ab[0] + ac[1] * ab[1] + ac[2] * ab[2]) / l2;
-  if (u < -0.05 || u > 1.05) return false;
-  const off = dist(c, [a[0] + u * ab[0], a[1] + u * ab[1], a[2] == null ? null : a[2] + u * ab[2]]);
-  return off <= 50 + 0.03 * Math.sqrt(l2);
-}
-
-// OCR misreads a digit now and then. A reading counts when it is confirmed: both copies of the system position
-// agreed (`sure`), or another reading within 3 minutes agrees with it. Then a reading that agrees with a confirmed
-// one nearby, or lies on the line between two of them, counts too. Points are {t, at (ms), cands: [vector...]};
-// each gets `v`, the candidate that counted, or null.
-function confirm(points, sure) {
-  const W = 180000;
-  const strong = points.map((p, i) => {
-    if (sure(p)) return p.cands[0];
-    for (const c of p.cands) {
-      for (let j = i - 1; j >= 0 && p.at - points[j].at <= W; j -= 1) if (points[j].cands.some((o) => near(c, o, (p.at - points[j].at) / 1000))) return c;
-      for (let j = i + 1; j < points.length && points[j].at - p.at <= W; j += 1) if (points[j].cands.some((o) => near(c, o, (points[j].at - p.at) / 1000))) return c;
-    }
-    return null;
-  });
-  points.forEach((p, i) => {
-    p.v = strong[i];
-    if (p.v) return;
-    let a = null;
-    let b = null;
-    for (let j = i - 1; j >= 0 && p.at - points[j].at <= W; j -= 1) if (strong[j]) { a = j; break; }
-    for (let j = i + 1; j < points.length && points[j].at - p.at <= W; j += 1) if (strong[j]) { b = j; break; }
-    for (const c of p.cands) {
-      if ((a != null && near(c, strong[a], (p.at - points[a].at) / 1000)) || (b != null && near(c, strong[b], (points[b].at - p.at) / 1000)) ||
-          (a != null && b != null && onLine(c, strong[a], strong[b]))) {
-        p.v = c;
-        break;
-      }
-    }
-  });
-}
 
 // Where a body's centre is, from your positions in both frames: planets and moons turn about their z axis, so
 // your distance from the centre in the system plane is the same in both, and your height differs by the centre's.
@@ -103,9 +57,18 @@ export function buildJourney(readings, map, {nameOf = (k) => k, events = [], pla
   // System positions, per star system.
   const bySystem = new Map();
   for (const r of all) if (r.pos && r.system) (bySystem.get(r.system) || bySystem.set(r.system, []).get(r.system)).push(r);
-  for (const list of bySystem.values()) {
-    const pts = list.map((r) => ({at: r.at, r, cands: [r.pos, r.pos2].filter((v) => v && v[0] != null && v[1] != null)}));
-    confirm(pts, (p) => p.r.posCheck === 2);
+  // Near a planet or moon your position in its own frame says how far from its axis you are, and how high.
+  const bodyAt = new Map(Object.values(map.systems).flatMap((s) => s.bodies).map((b) => [b.code, b]));
+  const agrees = (r, p, l) => {
+    const b = l && bodyAt.get(r.body);
+    return !!b && Math.abs(dist2(p, [b.x, b.y]) - len2(l)) < 5 && (p[2] == null || l[2] == null || Math.abs(p[2] - b.z - l[2]) < 5);
+  };
+  for (const [system, list] of bySystem) {
+    // (With numbers missing, a position can come out inside the star.)
+    const star = map.systems[system]?.star;
+    const possible = (v) => v && v[0] != null && v[1] != null && !(star && dist2(v, [star.x, star.y]) < star.r);
+    const pts = list.map((r) => ({at: r.at, r, sure: r.posCheck === 2, cands: [r.pos, r.pos2].filter(possible)}));
+    trust(pts, (p, v) => agrees(p.r, v, p.r.local));
     for (const p of pts) p.r.p = p.v;
   }
   // Positions relative to a planet, moon, Lagrange or jump point, per body.
@@ -113,7 +76,7 @@ export function buildJourney(readings, map, {nameOf = (k) => k, events = [], pla
   for (const r of all) if (r.local && r.body) (byBody.get(r.body) || byBody.set(r.body, []).get(r.body)).push(r);
   for (const list of byBody.values()) {
     const pts = list.map((r) => ({at: r.at, r, cands: [r.local]}));
-    confirm(pts, () => false);
+    trust(pts, (p, v) => !!p.r.p && agrees(p.r, p.r.p, v));
     for (const p of pts) p.r.l = p.v;
   }
 
