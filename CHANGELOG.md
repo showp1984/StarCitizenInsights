@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Spikes in the Players and Memory charts that never happened: a wrong digit could turn 551 players into 931, and the reserved memory could be taken for the memory in RAM. Player counts and memory are now checked against the readings before and after them. Earlier sessions are put right too.
+
 ## 0.4.0
 
 ### New

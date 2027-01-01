@@ -76,11 +76,11 @@ While Star Citizen runs and is the window in front, the app copies the overlay's
 - Each read takes about 100–250 ms of CPU on one core while the game runs. The reader uses about 150 MB of memory, and only while the game runs. In testing, the game's own frame-time statistics showed no added stutter.
 - In a ship, its name banner covers part of the overlay, and player tags and mission pop-ups drift across it. When a read misses something, the app looks at the same capture up to three more times. First it keeps only the overlay's own text, picked out by its colors (white and grey, or yellow, orange and red for bad numbers) and its black drop shadow one or two pixels to the lower right; the banner and other HUD text have neither, and being drawn at an angle they never line up with a shadow. If something is still missing, it keeps only pixels of exactly the overlay's colors: the overlay is drawn untinted, while the banner, pop-ups, name tags and a bright sky all carry a tint. That look loses some faint strokes, so it errs differently and fills in what the first one missed. Last, it keeps only the colored text (the server fps line turns yellow or orange when the server struggles). On 200 saved captures where a read had missed something, checked by eye, this read 745 of 977 server values (server fps, server, player counts, ping) right where version 0.3.2 read 652, and 11 wrong instead of 46. Such a read costs about 250–350 ms of CPU, so at the 10-second setting reading uses up to about 3.5% of one core while you sit in a ship.
 - OCR splits numbers around the decimal point ("110. 9ms") and reads a 1 right after it as I ("30. Ins" is 30.1 ms); the app puts them back together. A ping read without its decimal is kept as a whole number until another look reads it fully, and a number followed by more decimals than a ping has is the bandwidth, not the ping. The server fps is only taken from its frame time when the two agree to the rounding.
-- Numbers that don't add up are dropped rather than shown: a server fps whose frame times disagree with it, a player count that jumps several-fold within minutes. A player count the app couldn't read is taken from the last reading that had it: within 2 minutes for your game server, 5 for the shard.
+- Numbers that don't add up are dropped rather than shown: a server fps whose frame times disagree with it, and a player count or memory figure that stands apart from the readings before and after it (551 players, then 931, then 547). The newest one waits for the next reading when it looks wrong. The stored readings keep what was read. A player count the app couldn't read is taken from the last reading that had it: within 2 minutes for your game server, 5 for the shard.
 - Where you were comes from the overlay's location line (a station, or open space near a Lagrange point) when it's readable, otherwise from the last place the game logged you opening an inventory, as long as you haven't changed game server since.
 - The overlay is only read while the game is in front; it pauses while the game is minimized or behind another window. Telemetry doesn't need the window and goes on.
 - The app keeps running in the background while the game is open, so a session is recorded even if you close the app window.
-- Each reading also keeps the game's memory use from the overlay: in RAM, reserved, and video memory (VRAM) in use out of what your graphics card has. Game.log only has RAM peaks, so VRAM figures start with version 0.3.0 and cover sessions with the overlay on. A memory figure that changes several-fold within 2 minutes is a misread and is dropped; a session's VRAM peak only counts a value another reading within 2 minutes backs up.
+- Each reading also keeps the game's memory use from the overlay: in RAM, reserved, and video memory (VRAM) in use out of what your graphics card has. Game.log only has RAM peaks, so VRAM figures start with version 0.3.0 and cover sessions with the overlay on. A session's VRAM peak only counts a value another reading within 2 minutes backs up.
 - Readings are stored in `%LOCALAPPDATA%\StarCitizenInsights\overlay\` (one file per month).
 
 ## Journey
@@ -119,7 +119,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 npm install
 npm start          # run from source and open the window (data in ./data)
 npm run scan       # parse all logs from the command line and print totals
-npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names, maps of Pyro and Nyx, the map's zoom, refreshing the Live tab
+npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names, maps of Pyro and Nyx, the map's zoom, misread numbers, refreshing the Live tab
 npm run build      # build dist/StarCitizenInsights.exe
 ```
 
@@ -138,7 +138,7 @@ On your own PC you can also start from source with `Star Citizen Insights.vbs` (
 - `public/`: the app UI (vanilla JS modules plus d3).
 - `src/telemetry/`: `client.js` listens to the game's telemetry service, `frame.js` decodes the fields the app uses, `recorder.js` keeps the last minute before a crash, `secret.js` encrypts the passphrase.
 - `src/live.js`: follows the Game.log of the session being played.
-- `src/overlay/`: `reader.ps1` captures the overlay corner and runs Windows OCR, `parse.js` turns its text into numbers, `monitor.js` reads on a schedule and stores readings.
+- `src/overlay/`: `reader.ps1` captures the overlay corner and runs Windows OCR, `parse.js` turns its text into numbers, `monitor.js` reads on a schedule and stores readings, `misreads.js` leaves out numbers that don't fit the readings around them.
 - `public/js/journey-model.js` turns positions into a cleaned track, stops and trips; `public/js/pages/journey.js` draws the map, and `public/js/camera.js` has its zoom. `public/data/starmap.json` is the map's data, built by `scripts/make-starmap.js` from starnav's `objContainers.json` and `pois.json`, and then `scripts/add-wiki-map.js` from the wiki's positions.
 - `scripts/build-exe.js`: builds the .exe. `scripts/make-icon.js` regenerates `public/app.ico`.
 - `scripts/ocr-file.js`: runs the overlay reader and parser on screenshots (`node scripts/ocr-file.js 720 320 3 0 shot.jpg`). `scripts/bench-overlay.js` times the reader.

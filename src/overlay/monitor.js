@@ -9,6 +9,7 @@ const path = require('path');
 const readline = require('readline');
 const {spawn, execFile} = require('child_process');
 const {parseCapture, systemOfPlace} = require('./parse');
+const {fixSwappedMemory} = require('./misreads');
 
 // Region read from the game window's top-right corner, in pixels. The overlay block is about 650 x 300.
 const REGION = {width: 720, height: 320, scale: 3, threshold: 0};
@@ -23,8 +24,8 @@ const CONFUSED = ['68', '38', '56', '08', '17', '06'];
 // - OCR sometimes drops, cuts off or swaps a digit of the server name (game-177 read as game-77, game-119 as
 //   game-1, game-68 as game-66). A "new" server that close to the previous one, seconds later, is the previous
 //   one, unless the two readings with a server name before this one already saw the same new name.
-// - Player counts don't jump several-fold within minutes (2 for a server, 10 for the shard), and ping doesn't
-//   drop to a third of what it was in the last 2 minutes (it can't beat the distance); such a number is a misread.
+// - Ping doesn't drop to a third of what it was in the last 2 minutes (it can't beat the distance); such a number is
+//   a misread. Player counts and memory are checked later, when the readings after them are known (misreads.js).
 function fixWithPrevious(r, readings) {
   const named = [];
   for (let i = readings.length - 1; i >= 0 && named.length < 2 && toMs(r.t) - toMs(readings[i].t) <= 60000; i -= 1) if (readings[i].server) named.push(readings[i]);
@@ -42,19 +43,6 @@ function fixWithPrevious(r, readings) {
       r.server = prev.server;
     }
   }
-  const recent = (k, same, windowMs) => {
-    for (let i = readings.length - 1; i >= 0; i -= 1) {
-      const x = readings[i];
-      if (toMs(r.t) - toMs(x.t) > windowMs) return null;
-      if (x[k] != null && same(x)) return x[k];
-    }
-    return null;
-  };
-  const jumped = (v, p, slack) => v != null && p != null && Math.abs(v - p) > slack && (v > p * 3 || p > v * 3);
-  if (jumped(r.playersServer, recent('playersServer', (x) => x.server === r.server, 120000), 10)) delete r.playersServer;
-  if (jumped(r.playersShard, recent('playersShard', (x) => x.shard === r.shard, 600000), 50)) delete r.playersShard;
-  // Memory doesn't grow or shrink several-fold within 2 minutes either; a dropped digit does.
-  for (const k of ['vramMB', 'wsMB', 'commitMB']) if (jumped(r[k], recent(k, (x) => x.session === r.session, 120000), 500)) delete r[k];
   const pings = readings.filter((x) => x.pingMs != null && x.shard === r.shard && toMs(r.t) - toMs(x.t) <= 120000).map((x) => x.pingMs).sort((a, b) => a - b);
   if (r.pingMs != null && pings.length >= 3 && r.pingMs < pings[pings.length >> 1] / 3) delete r.pingMs;
 }
@@ -144,7 +132,7 @@ class OverlayMonitor {
         }
       }
     }
-    return fixCastra(out);
+    return fixSwappedMemory(fixCastra(out));
   }
 
   // The overlay names the star system only near a planet, moon, Lagrange or jump point, or at a station whose

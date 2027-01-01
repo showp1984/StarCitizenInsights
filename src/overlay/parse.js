@@ -14,7 +14,7 @@ function rowList(lines) {
     if (row) row.parts.push(l);
     else out.push({y: l.y, parts: [l]});
   }
-  return out.map((r) => ({y: r.y, text: r.parts.sort((a, b) => a.x - b.x).map((p) => p.text).join(' ')}));
+  return out.map((r) => ({y: r.y, text: r.parts.sort((a, b) => a.x - b.x).map((p) => p.text).join(' '), holes: r.parts.map((p) => p.hole).filter(Boolean)}));
 }
 const rows = (lines) => rowList(lines).map((r) => r.text);
 
@@ -388,16 +388,19 @@ function parseOverlay(lines, colored) {
     }
   }
   // "Working Set (OS): 27.06 GiB Committed (OS): 42.57 GiB": the game's memory actually in RAM, and reserved.
-  const mem = find(/Working\s*Set|Committed\s*\(/i);
+  const mem = list.find((r) => /Working\s*Set|Committed\s*\(/i.test(r.text));
   if (mem) {
-    const s = digits(mem);
+    const s = digits(mem.text);
     const gib = (re) => {
       const m = re.exec(s);
       return m ? Math.round(Number(m[1].replace(',', '.')) * 1024) : null;
     };
     // (GiB sometimes comes back as "%iB".)
-    const ws = gib(/Set\s*\(\s*[O0][S5]\s*\)\s*[:;]?\s*(\d+[.,]\d{2})\s*[G%]/i);
-    const commit = gib(/Committed\s*\(\s*[O0][S5]\s*\)\s*[:;]?\s*(\d+[.,]\d{2})\s*[G%]/i);
+    let ws = gib(/Set\s*\(\s*[O0][S5]\s*\)\s*[:;]?\s*(\d+[.,]\d{2})\s*[G%]/i);
+    let commit = gib(/Committed\s*\(\s*[O0][S5]\s*\)\s*[:;]?\s*(\d+[.,]\d{2})\s*[G%]/i);
+    // OCR sometimes skips the middle, which leaves "Working Set (OS): 42.57 GiB" with a hole after "Set" or "(OS):".
+    const only = /Set\s*(\(\s*[O0][S5]\s*\)\s*[:;]?\s*\d+[.,]\d{2})\s*[G%]\S{0,3}\s*$/i.exec(s);
+    if (only && mem.holes.some((h) => only[1].split(/\s+/).includes(digits(h)))) [ws, commit] = [null, ws];
     if (ws != null) out.wsMB = ws;
     if (commit != null && (ws == null || commit >= ws)) out.commitMB = commit;
   }

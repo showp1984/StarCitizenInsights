@@ -265,8 +265,16 @@ function Ocr-Bitmap([System.Drawing.Bitmap]$bmp, [double]$scale, [int]$threshold
   , @($res.Lines | ForEach-Object {
     $ws = @($_.Words)
     $mids = @($ws | ForEach-Object { $_.BoundingRect.Y + $_.BoundingRect.Height / 2 } | Sort-Object)
+    # Words the OCR skipped leave a hole wider than any space the overlay prints. `hole` is the word after the widest.
+    $gap = 40 * $scale; $hole = $null
+    for ($i = 1; $i -lt $ws.Count; $i++) {
+      $space = $ws[$i].BoundingRect.X - $ws[$i - 1].BoundingRect.X - $ws[$i - 1].BoundingRect.Width
+      if ($space -ge $gap) { $gap = $space; $hole = $ws[$i].Text -replace '[\x00-\x1F\x7F]', ' ' }
+    }
     # OCR can return control characters, which Windows PowerShell's JSON writer leaves unescaped.
-    @{ text = ($_.Text -replace '[\x00-\x1F\x7F]', ' '); y = [int]($mids[[int][Math]::Floor(($mids.Count - 1) / 2)] / $scale); x = [int]($ws[0].BoundingRect.X / $scale) }
+    $line = @{ text = ($_.Text -replace '[\x00-\x1F\x7F]', ' '); y = [int]($mids[[int][Math]::Floor(($mids.Count - 1) / 2)] / $scale); x = [int]($ws[0].BoundingRect.X / $scale) }
+    if ($hole) { $line.hole = $hole }
+    $line
   })
 }
 

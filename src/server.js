@@ -15,6 +15,7 @@ const {scan} = require('./scan');
 const {findInstallRoot, normalizeRoot} = require('./locate');
 const {LiveSession, displayInfoSetting} = require('./live');
 const {OverlayMonitor, REGION} = require('./overlay/monitor');
+const {withoutMisreads} = require('./overlay/misreads');
 const {TelemetryClient, validPassphrase} = require('./telemetry/client');
 const {protect, unprotect} = require('./telemetry/secret');
 const {CrashRecorder} = require('./telemetry/recorder');
@@ -167,7 +168,7 @@ function livePayload() {
     context: ctx,
     displayInfo: displayInfoSetting(root, session && session.channel),
     // This session's readings, plus anything from the same shard in the last 3 hours (a relog lands there again).
-    readings: monitor.readings.filter((r) => (key && r.session === key) || (r.t >= threeHours && (!ctx || !ctx.shard || r.shard === ctx.shard))),
+    readings: withoutMisreads(monitor.readings.filter((r) => (key && r.session === key) || (r.t >= threeHours && (!ctx || !ctx.shard || r.shard === ctx.shard)))),
     sinceSession,
   };
 }
@@ -327,7 +328,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, req, {...rest, fileName: path.basename(file)});
   }
   if (p === '/api/live') return sendJson(res, req, livePayload());
-  if (p === '/api/readings') return sendJson(res, req, {readings: monitor.readings.map(({pos, pos2, posCheck, local, ship, ...r}) => r)});
+  if (p === '/api/readings') return sendJson(res, req, {readings: withoutMisreads(monitor.readings).map(({pos, pos2, posCheck, local, ship, ...r}) => r)});
   if (p === '/api/recordings') return sendJson(res, req, {recordings: recorder.list(), telemetry: telemetry.usable});
   if (p === '/api/recording') {
     const rec = recorder.get(u.searchParams.get('session'));
