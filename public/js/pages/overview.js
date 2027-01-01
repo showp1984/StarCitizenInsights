@@ -8,10 +8,12 @@ const PLACES = {
   Stanton2_Orison: 'Orison (Crusader)', Nyx_Levski: 'Levski (Nyx)',
   AsteroidClusterBase_Nyx_Social_Keeger_001: 'People\'s Service Station Alpha (Nyx)', AsteroidClusterBase_Nyx_Social_Keeger_002: 'People\'s Service Station Delta (Nyx)',
   AsteroidClusterBase_Nyx_Social_Keeger_003: 'People\'s Service Station Theta (Nyx)', AsteroidClusterBase_Nyx_Social_Keeger_004: 'People\'s Service Station Lambda (Nyx)',
-  RR_P2_L4: 'Checkmate (Pyro II L4)', RR_P3_L1: 'Starlight Service Station (Pyro III L1)',
-  RR_P3_LEO: 'Station in Pyro III orbit', RR_P6_LEO: 'Station in Pyro VI orbit', RR_HUR_LEO: 'Station in Hurston orbit',
+  RR_P2_L4: 'Checkmate (Pyro II L4)', RR_P3_L1: 'Starlight Service Station (Pyro III L1)', RR_P3_L3: 'Patch City (Pyro III L3)',
+  RR_P5_L2: 'Gaslight (Pyro V L2)', RR_P5_L4: 'Rod\'s Fuel \'N Supplies (Pyro V L4)', RR_P5_L5: 'Rat\'s Nest (Pyro V L5)',
+  RR_P6_L3: 'Endgame (Pyro VI L3)', RR_P6_L4: 'Dudley & Daughters (Pyro VI L4)', RR_P6_L5: 'Megumi Refueling (Pyro VI L5)',
+  RR_P3_LEO: 'Orbituary (Bloom)', RR_P6_LEO: 'Ruin Station (Terminus)', RR_HUR_LEO: 'Station in Hurston orbit',
   RR_CRU_LEO: 'Station in Crusader orbit', RR_ARC_LEO: 'Station in ArcCorp orbit', RR_MIC_LEO: 'Station in microTech orbit',
-  RR_JP_StantonPyro: 'Stanton–Pyro jump point station', RR_JP_PyroStanton: 'Pyro–Stanton jump point station',
+  RR_JP_StantonPyro: 'Pyro Gateway (Stanton)', RR_JP_PyroStanton: 'Stanton Gateway (Pyro)',
   RR_JP_StantonMagnus: 'Nyx Gateway (Stanton)', RR_JP_NyxCastra: 'Stanton Gateway (Nyx)', RR_JP_NyxPyro: 'Pyro Gateway (Nyx)', RR_JP_PyroNyx: 'Nyx Gateway (Pyro)',
 };
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];

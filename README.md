@@ -90,8 +90,9 @@ The top of the overlay is a stack of "Zone … Pos" lines: your position inside 
 - OCR garbles a digit now and then. The system position is printed twice and a reading counts when both copies agree, or when another reading within 3 minutes agrees with it, or when it lies on the straight line between two good readings (quantum travel goes in a straight line). The rest are left out.
 - A **stop** is 2 minutes or more within 5 km. Near a planet or moon this is measured in the body's own turning frame, so sitting at Grim HEX for an hour is one spot, not an arc around Yela. Stops are named from the overlay's location line, from Game.log seeing you open your inventory there, or from the nearest named place on the planet or moon (within 10 km).
 - **Trips** between stops are split into quantum travel (faster than 50 km/s), jumps between systems and flights. A loading screen in between marks a relog or respawn.
-- The map is drawn by the app from coordinates; there are no map images. Positions of planets, moons, Lagrange points and named places come from the [starnav](https://crates.io/crates/starnav) community data (MIT, see `THIRD-PARTY-NOTICES.md`), converted with `scripts/make-starmap.js`. In Stanton they match the overlay to the metre. Pyro's Lagrange points there are placed by rule and some are off (Pyro III L1 by about 280,000 km): where your readings show a position to be wrong, the app works out the right one from them, or leaves the marker off. Pyro's jump points are placed where you jumped.
-- That data's Nyx predates the system's current layout, so Nyx (Nyx I, Levski, the stations and both gateways) comes from the [Star Citizen Wiki API](https://api.star-citizen.wiki), added with `scripts/add-nyx.js`. The places checked against the overlay (Nyx I, Levski, the four People's Service Stations and the gateways) match it to within 5 km.
+- The map is drawn by the app from coordinates; there are no map images. Stanton's planets, moons, Lagrange points and stations, and the named places on all planets and moons, come from the [starnav](https://crates.io/crates/starnav) community data (MIT, see `THIRD-PARTY-NOTICES.md`), converted with `scripts/make-starmap.js`. In Stanton they match the overlay to the metre.
+- Positions in Pyro and Nyx come from the [Star Citizen Wiki API](https://api.star-citizen.wiki), added with `scripts/add-wiki-map.js`. Places in Nyx that were checked against the overlay (Nyx I, Levski, the four People's Service Stations and the gateways) match it to within 5 km. In the game, Pyro as a whole is turned by 85.23° about its star compared with that data; with the turn, Pyro III L1, Checkmate and the Stanton Gateway fit the overlay to within 40 m. In Star Citizen 5.0, readings at Checkmate still fit, to within 10 m.
+- Where your readings show a position to be wrong, the app works out the right one from them, or leaves the marker off.
 - Up to version 0.3.3 the app couldn't read Nyx I's name on the overlay. Those readings still have your position in the system, which places them at the planet, but not your spot on its surface.
 - Positions are stored from version 0.3.0 on, so earlier sessions have no journey.
 
@@ -118,7 +119,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 npm install
 npm start          # run from source and open the window (data in ./data)
 npm run scan       # parse all logs from the command line and print totals
-npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names and map of Nyx
+npm test           # telemetry and crash recorder (against a stand-in for the game), overlay names, maps of Pyro and Nyx
 npm run build      # build dist/StarCitizenInsights.exe
 ```
 
@@ -138,7 +139,7 @@ On your own PC you can also start from source with `Star Citizen Insights.vbs` (
 - `src/telemetry/`: `client.js` listens to the game's telemetry service, `frame.js` decodes the fields the app uses, `recorder.js` keeps the last minute before a crash, `secret.js` encrypts the passphrase.
 - `src/live.js`: follows the Game.log of the session being played.
 - `src/overlay/`: `reader.ps1` captures the overlay corner and runs Windows OCR, `parse.js` turns its text into numbers, `monitor.js` reads on a schedule and stores readings.
-- `public/js/journey-model.js` turns positions into a cleaned track, stops and trips; `public/js/pages/journey.js` draws the map. `public/data/starmap.json` is the map's data, built by `scripts/make-starmap.js` from starnav's `objContainers.json` and `pois.json`.
+- `public/js/journey-model.js` turns positions into a cleaned track, stops and trips; `public/js/pages/journey.js` draws the map. `public/data/starmap.json` is the map's data, built by `scripts/make-starmap.js` from starnav's `objContainers.json` and `pois.json`, and then `scripts/add-wiki-map.js` from the wiki's positions.
 - `scripts/build-exe.js`: builds the .exe. `scripts/make-icon.js` regenerates `public/app.ico`.
 - `scripts/ocr-file.js`: runs the overlay reader and parser on screenshots (`node scripts/ocr-file.js 720 320 3 0 shot.jpg`). `scripts/bench-overlay.js` times the reader.
 - `prototype/` (local only, not published): the first Python analysis scripts and an earlier one-page dashboard.

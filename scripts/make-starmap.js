@@ -1,9 +1,8 @@
 'use strict';
 // Builds public/data/starmap.json, the Journey map's background, from the starnav crate's data files
 // (https://crates.io/crates/starnav, MIT): `node scripts/make-starmap.js <objContainers.json> <pois.json>`.
-// Positions are kept in km. Stanton's positions match the overlay to the metre; Pyro's Lagrange points in that data
-// are placed by rule (90% / 110% of the planet's distance, round angles) and are known to be off for Pyro III L1,
-// so the map marks them as approximate. Nyx is added afterwards by scripts/add-nyx.js.
+// Positions are kept in km. Stanton's positions match the overlay to the metre. In Pyro that data has Pyro IV and four
+// Lagrange points in the wrong place, and its Nyx is out of date: run scripts/add-wiki-map.js afterwards.
 
 const fs = require('fs');
 const path = require('path');

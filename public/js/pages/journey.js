@@ -106,7 +106,7 @@ export async function render(root, {state}) {
           <input type="range" id="jr-slider" min="${j.points.length ? j.points[0].at : 0}" max="${j.points.length ? j.points[j.points.length - 1].at : 0}" step="1000" aria-label="Time">
           <span id="jr-time-label" class="jr-time-label"></span>
         </div>
-        <p class="note">Scroll to zoom, left-drag to turn and tilt, right-drag to move${j.systems.length ? '; double-click a planet or moon to see it as a globe' : ''}. Planet and moon positions are from the starnav community data (MIT), Nyx's from the <a href="https://api.star-citizen.wiki" target="_blank" rel="noopener">Star Citizen Wiki API</a>; Pyro's Lagrange points are approximate, and the map corrects those your readings show to be off.</p>
+        <p class="note">Scroll to zoom, left-drag to turn and tilt, right-drag to move${j.systems.length ? '; double-click a planet or moon to see it as a globe' : ''}. Positions in Stanton are from the starnav community data (MIT), in Pyro and Nyx from the <a href="https://api.star-citizen.wiki" target="_blank" rel="noopener">Star Citizen Wiki API</a>. Where your readings show one to be off, the map corrects it.</p>
       </section>
       <section class="card jr-list">
         <h2>Stops and trips</h2>
@@ -500,6 +500,7 @@ function makeMap(canvas, j) {
     ctx.lineWidth = 1;
     ctx.strokeStyle = col.grid;
     for (const p of planets) {
+      if (p.parent) continue; // Pyro IV circles Pyro V
       const r = Math.hypot(p.x - star.x, p.y - star.y);
       if (r * pxPerKm > 4e5) continue;
       ctx.beginPath();
@@ -542,7 +543,7 @@ function makeMap(canvas, j) {
       hits.push({x: p[0], y: p[1], r: 7, tip: () => [l.name, [[null, 'Lagrange point', l.planet || ''], ...(l.station ? [[null, 'Station', l.station]] : []), ...(l.approx && !(fixed && fixed.fitted) ? [[null, 'Position', 'approximate']] : [])]]});
     }
 
-    // Stations out on their own (Nyx's). One you stopped at has the stop's label.
+    // Stations away from planets. One you stopped at has the stop's label.
     for (const st of s.stations || []) {
       const p = project(xyz(st));
       if (!inView(p, 20)) continue;
@@ -551,7 +552,7 @@ function makeMap(canvas, j) {
       hits.push({x: p[0], y: p[1], r: 7, tip: () => [st.name, [[null, 'Station', '']]]});
     }
 
-    // Jump points: the map data's, and those your readings found that it doesn't have (Pyro's).
+    // Jump points: the map data's, and those your readings found that it doesn't have.
     const found = Object.entries(j.bodies).map(([code, b]) => [/^JP_(\w+)_(\w+)$/.exec(code), b])
       .filter(([m, b]) => m && m[1] === view.system && (b.fitted || b.checked) && !s.jumps.some((p) => Math.hypot(p.x - b.x, p.y - b.y) < 1e5))
       .map(([m, b]) => ({to: m[2], name: `${m[1]}–${m[2]} jump point`, x: b.x, y: b.y, z: b.z || 0}));
@@ -578,7 +579,7 @@ function makeMap(canvas, j) {
       const parent = b.parent && bodies.find((x) => x.code === b.parent);
       const pp = parent && project(xyz(parent));
       const fromParent = pp ? Math.hypot(p[0] - pp[0], p[1] - pp[1]) : Infinity;
-      if (b.type === 'moon' && fromParent < 6 && r < 2) continue;
+      if (b.parent && fromParent < 6 && r < 2) continue;
       if (p[0] + r < -40 || p[0] - r > w + 40 || p[1] + r < -40 || p[1] - r > h + 40) continue;
       if (b.type === 'star') {
         ctx.fillStyle = col.star;
@@ -611,7 +612,7 @@ function makeMap(canvas, j) {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      if (b.type === 'planet' || fromParent > 30 || r > 10) queue(b.type === 'planet' ? 2 : 4, b.name, p[0] + Math.max(6, r * 0.72) + 3, p[1] + Math.max(4, r * 0.72) + 4, {color: col.fg, weight: b.type === 'planet' ? 600 : 400});
+      if (!b.parent || fromParent > 30 || r > 10) queue(b.parent ? 4 : 2, b.name, p[0] + Math.max(6, r * 0.72) + 3, p[1] + Math.max(4, r * 0.72) + 4, {color: col.fg, weight: b.type === 'planet' ? 600 : 400});
       const hasTrack = j.points.some((x) => x.body === b.code && x.l);
       hits.push({x: p[0], y: p[1], r: Math.max(7, r), body: hasTrack ? b.code : null, tip: () => [b.name, [[null, b.type === 'planet' ? 'Planet' : 'Moon', ''], [null, 'Radius', kmText(b.r)], ...(hasTrack ? [[null, 'Double-click', 'globe view']] : [])]]});
       if (hasTrack && r > Math.min(w, h) * 0.08 && Math.hypot(p[0] - w / 2, p[1] - h / 2) < r + Math.min(w, h) / 3) view.globeOffer = b.code;
