@@ -5,6 +5,7 @@
 ### Fixed
 
 - Trips on the Journey map that never happened, such as from Nyx I to a gateway and back within seconds. A lost minus sign, a wrong digit or a missing number moved you millions of km, and the same mistake twice in a row counted as confirmed. Positions are now judged over the whole session: misread ones are put right where the readings around them allow it, and left out otherwise. Earlier sessions are put right too.
+- The Journey map stuttered while the game was running. It draws far fewer lines now, and the page no longer refreshes while you move the map.
 
 ## 0.4.1
 

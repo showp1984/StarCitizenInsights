@@ -11,10 +11,11 @@ import {axes, zoom, cutToView, globeInView} from '../camera.js';
 
 let starmap = null;
 // What you were looking at, kept across re-renders (the page redraws when the window resizes).
-const view = {key: null, system: null, body: null, t: null, sel: null, cam: null, globe: null, live: false, busy: false, picking: false, listScroll: 0};
-// The app redraws the page every 15 s while it shows the session being played, unless you're dragging the map or
-// choosing a session.
-export const following = () => view.live && !view.busy && !view.picking;
+const view = {key: null, system: null, body: null, t: null, sel: null, cam: null, globe: null, live: false, busy: false, picking: false, listScroll: 0, used: -Infinity};
+// The app redraws the page every 15 s while it shows the session being played, unless you're choosing a session or
+// moving the map: building the page again would make it stutter.
+const use = () => { view.used = performance.now(); };
+export const following = () => view.live && !view.busy && !view.picking && performance.now() - view.used > 3000;
 window.addEventListener('pointerup', () => { view.busy = false; });
 
 // With no session picked, the tab switches to one being played as soon as it has positions.
@@ -28,8 +29,11 @@ export async function liveWaiting(state) {
   }
 }
 
-const clock = (t) => new Date(`${t.slice(0, 19)}Z`).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
-const day = (t) => new Date(`${t.slice(0, 19)}Z`).toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'});
+// (One formatter for all: the list needs hundreds of times, and making one is slow.)
+const clockFormat = new Intl.DateTimeFormat([], {hour: '2-digit', minute: '2-digit'});
+const dayFormat = new Intl.DateTimeFormat([], {weekday: 'short', month: 'short', day: 'numeric'});
+const clock = (t) => clockFormat.format(new Date(`${t.slice(0, 19)}Z`));
+const day = (t) => dayFormat.format(new Date(`${t.slice(0, 19)}Z`));
 const kmText = (km, about = false) => {
   if (km == null) return '';
   const a = about ? 'about ' : '';
@@ -137,7 +141,10 @@ export async function render(root, {state}) {
     }
     map.draw();
   };
-  slider.addEventListener('input', () => setTime(Number(slider.value), {follow: true}));
+  slider.addEventListener('input', () => {
+    use();
+    setTime(Number(slider.value), {follow: true});
+  });
 
   sessionPicker(root.querySelector('#jr-picker'), journeys.findIndex((x) => x.session === key));
   // The list keeps its scroll position when the page redraws.
@@ -299,8 +306,17 @@ function makeMap(canvas, j) {
     bg: css('--panel'), fg: css('--fg'), muted: css('--muted'), faint: css('--faint'), grid: css('--grid'), axis: css('--axis'),
     panel2: css('--panel-2'), accent: css('--accent'), star: css('--warn'), early: css('--s2'), late: css('--s1'), poi: css('--s4'), cave: css('--s7'), wreck: css('--s5'),
   };
-  const font = (px, weight = 400) => `${weight} ${px}px ${css('--font-ui')}`;
-  const timeColor = (at) => d3.interpolateRgb(col.early, col.late)(j.points.length > 1 ? (at - j.points[0].at) / (j.points[j.points.length - 1].at - j.points[0].at) : 1);
+  const ui = css('--font-ui');
+  const font = (px, weight = 400) => `${weight} ${px}px ${ui}`;
+  // The track's color runs from early to late in 64 steps, so that stretches of it can be drawn in one go.
+  const colors = d3.range(65).map((i) => d3.interpolateRgb(col.early, col.late)(i / 64));
+  const began = j.points.length ? j.points[0].at : 0;
+  const took = j.points.length ? j.points[j.points.length - 1].at - began : 0;
+  const timeColor = (at) => colors[took ? Math.round((64 * (at - began)) / took) : 64];
+  const tracked = new Set(j.points.filter((r) => r.l).map((r) => r.body));
+  const itemOf = new Map(j.items.map((it, i) => [it.type === 'stop' ? it.startAt : null, i]));
+  // Writing the same text again would still have the browser lay out the page for every frame.
+  const say = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
   const api = {onPick: null};
   let hits = [];
   let anim = 0;
@@ -338,10 +354,8 @@ function makeMap(canvas, j) {
     const q = toCam(p);
     return q[2] > near() ? onScreen(q) : null;
   };
-  // A line in space as it appears, cut where it passes behind the camera.
-  const segment = (p, q) => {
-    let a = toCam(p);
-    let b = toCam(q);
+  // A line between two places (as the camera sees them) as it appears, cut where it passes behind the camera.
+  const segment = (a, b) => {
     const n = near();
     if (a[2] <= n && b[2] <= n) return null;
     const cut = (u, v) => {
@@ -352,9 +366,12 @@ function makeMap(canvas, j) {
     else if (b[2] <= n) b = cut(b, a);
     return [onScreen(a), onScreen(b)];
   };
+  const visible = (a, b) => {
+    const s = segment(a, b);
+    return s && cutToView(s[0], s[1], w, h);
+  };
   const line = (p, q) => {
-    const s = segment(p, q);
-    const seen = s && cutToView(s[0], s[1], w, h);
+    const seen = visible(toCam(p), toCam(q));
     if (!seen) return 0;
     ctx.moveTo(seen.a[0], seen.a[1]);
     ctx.lineTo(seen.b[0], seen.b[1]);
@@ -469,7 +486,7 @@ function makeMap(canvas, j) {
     const globeBtn = document.getElementById('jr-globe');
     if (globeBtn) {
       globeBtn.hidden = !(view.body || view.globeOffer);
-      globeBtn.textContent = view.body ? `Back to ${view.system}` : view.globeOffer ? `${bodyName(view.globeOffer, starmap)} as a globe` : '';
+      say(globeBtn, view.body ? `Back to ${view.system}` : view.globeOffer ? `${bodyName(view.globeOffer, starmap)} as a globe` : '');
     }
   }
 
@@ -618,7 +635,7 @@ function makeMap(canvas, j) {
         ctx.setLineDash([]);
       }
       if (!b.parent || fromParent > 30 || r > 10) queue(b.parent ? 4 : 2, b.name, p[0] + Math.max(6, r * 0.72) + 3, p[1] + Math.max(4, r * 0.72) + 4, {color: col.fg, weight: b.type === 'planet' ? 600 : 400});
-      const hasTrack = j.points.some((x) => x.body === b.code && x.l);
+      const hasTrack = tracked.has(b.code);
       hits.push({x: p[0], y: p[1], depth: p[2], r: Math.max(7, r), km: b.r, size: b.type === 'planet' ? 4.5 : 3, layer: 1, body: hasTrack ? b.code : null, tip: () => [b.name, [[null, b.type === 'planet' ? 'Planet' : 'Moon', ''], [null, 'Radius', kmText(b.r)], ...(hasTrack ? [[null, 'Double-click', 'globe view']] : [])]]});
       if (hasTrack && r > Math.min(w, h) * 0.08 && Math.hypot(p[0] - w / 2, p[1] - h / 2) < r + Math.min(w, h) / 3) view.globeOffer = b.code;
     }
@@ -627,22 +644,49 @@ function makeMap(canvas, j) {
     const pts = track();
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const cams = pts.map((r) => toCam(r.d));
+    // Stretches of one color are one line, and steps too small to see (parked somewhere) are left out.
+    let color = null;
+    let pen = null;
+    const finish = () => {
+      if (color) ctx.stroke();
+      color = pen = null;
+    };
     for (let i = 1; i < pts.length; i += 1) {
       const a = pts[i - 1];
       const c = pts[i];
-      if (c.at - a.at > 10 * 60000) continue;
-      const quantum = Math.hypot(c.d[0] - a.d[0], c.d[1] - a.d[1]) / Math.max(1, (c.at - a.at) / 1000) > 50;
-      ctx.strokeStyle = timeColor(c.at);
-      if (quantum) {
+      if (c.at - a.at > 10 * 60000) {
+        pen = null;
+        continue;
+      }
+      const shade = timeColor(c.at);
+      if (Math.hypot(c.d[0] - a.d[0], c.d[1] - a.d[1]) / Math.max(1, (c.at - a.at) / 1000) > 50) {
+        finish();
+        ctx.strokeStyle = shade;
         dashed(a.d, c.d, [6, 5]);
         continue;
       }
-      ctx.beginPath();
-      line(a.d, c.d);
-      ctx.stroke();
+      const seen = visible(cams[i - 1], cams[i]);
+      if (!seen) {
+        pen = null;
+        continue;
+      }
+      if (shade !== color) {
+        finish();
+        color = shade;
+        ctx.strokeStyle = shade;
+        ctx.beginPath();
+      }
+      // (A line cut at the map's edge, or just in front of the camera, doesn't go on where the last one ended.)
+      if (!pen || Math.hypot(seen.a[0] - pen[0], seen.a[1] - pen[1]) >= 0.5) ctx.moveTo(seen.a[0], seen.a[1]);
+      else if (Math.hypot(seen.b[0] - pen[0], seen.b[1] - pen[1]) < 0.5) continue;
+      ctx.lineTo(seen.b[0], seen.b[1]);
+      pen = seen.b;
     }
-    for (const r of pts) {
-      const p = project(r.d);
+    finish();
+    for (const [i, r] of pts.entries()) {
+      const p = cams[i][2] > near() ? onScreen(cams[i]) : null;
       if (inView(p, 0)) hits.push({x: p[0], y: p[1], depth: p[2], r: 5, at: r.at, tip: () => [clock(r.t), [[null, 'Where', r.body ? bodyName(r.body, starmap) : `${view.system} system`], ...(r.server ? [[null, 'Server', r.server]] : [])]]});
     }
     // Stops.
@@ -650,7 +694,7 @@ function makeMap(canvas, j) {
       if (st.system !== view.system || !st.pos) return;
       const p = project(st.pos);
       if (!inView(p)) return;
-      const i = j.items.findIndex((it) => it.type === 'stop' && it.startAt === st.startAt);
+      const i = itemOf.get(st.startAt);
       const rr = 4 + Math.min(5, Math.sqrt(st.minutes));
       ctx.fillStyle = timeColor(st.startAt);
       ctx.strokeStyle = view.sel === i ? col.fg : col.bg;
@@ -677,7 +721,7 @@ function makeMap(canvas, j) {
     ctx.fillStyle = col.muted;
     ctx.fillText(kmText(nice), 16, h - 16);
     const where = document.getElementById('jr-where');
-    if (where) where.textContent = `${view.system} system`;
+    say(where, `${view.system} system`);
   }
 
   // Your position at the slider's time.
@@ -745,17 +789,23 @@ function makeMap(canvas, j) {
     const trackPath = d3.geoPath(d3.geoOrthographic().scale(R).translate(proj.translate()).rotate(g.rotate).clipAngle(90).clipExtent([[-1000, -1000], [w + 1000, h + 1000]]), ctx);
     ctx.lineWidth = 2.2;
     ctx.lineCap = 'round';
+    let drawing = null;
     for (let i = 1; i < pts.length; i += 1) {
       const a = pts[i - 1];
       const c = pts[i];
       if (c.at - a.at > 10 * 60000) continue;
       const high = b.r && c.l[2] != null && Math.hypot(...c.l) - b.r > 30;
-      ctx.strokeStyle = timeColor(c.at);
-      ctx.setLineDash(high ? [5, 5] : []);
-      ctx.beginPath();
+      const shade = timeColor(c.at);
+      if (!drawing || drawing.shade !== shade || drawing.high !== high) {
+        if (drawing) ctx.stroke();
+        drawing = {shade, high};
+        ctx.strokeStyle = shade;
+        ctx.setLineDash(high ? [5, 5] : []);
+        ctx.beginPath();
+      }
       trackPath({type: 'LineString', coordinates: [lonLat(a.l), lonLat(c.l)]});
-      ctx.stroke();
     }
+    if (drawing) ctx.stroke();
     ctx.setLineDash([]);
     for (const r of pts) {
       const ll = lonLat(r.l);
@@ -768,7 +818,7 @@ function makeMap(canvas, j) {
       const ll = lonLat(st.local);
       if (!visible(ll)) continue;
       const [x, y] = proj(ll);
-      const i = j.items.findIndex((it) => it.type === 'stop' && it.startAt === st.startAt);
+      const i = itemOf.get(st.startAt);
       const rr = 4 + Math.min(5, Math.sqrt(st.minutes));
       ctx.fillStyle = timeColor(st.startAt);
       ctx.strokeStyle = view.sel === i ? col.fg : col.bg;
@@ -783,7 +833,7 @@ function makeMap(canvas, j) {
     drawNow((r) => (r.body === code && r.l && visible(lonLat(r.l)) ? proj(lonLat(r.l)) : null));
     flush();
     const where = document.getElementById('jr-where');
-    if (where) where.textContent = `${b.name} · radius ${kmText(b.r)}`;
+    say(where, `${b.name} · radius ${kmText(b.r)}`);
   }
 
   // ---------- mouse: left-drag turns and tilts (turns the globe), right-drag moves, the wheel zooms
@@ -845,6 +895,7 @@ function makeMap(canvas, j) {
     const d = drag;
     drag = null;
     view.busy = false;
+    use();
     canvas.classList.remove('panning', 'turning');
     if (d && d.moved < 4 && d.button === 0) {
       const hh = hitAt(e);
@@ -864,6 +915,7 @@ function makeMap(canvas, j) {
   // Twice d3's usual wheel speed: the map spans millions of km down to a few.
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
+    use();
     cancelAnimationFrame(anim);
     const step = e.deltaY * (e.deltaMode === 1 ? 0.1 : e.deltaMode ? 2 : 0.004) * (e.ctrlKey ? 10 : 1);
     if (view.body) {
